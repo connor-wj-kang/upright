@@ -21,6 +21,15 @@ When designing, building, or redesigning UI/UX in this repository, follow this t
 
 Apply both skills within the strict `shadcn/ui` (`base-luma`) rules above — do not introduce custom CSS themes, override component internals, or edit `src/components/ui/`.
 
+## Convex Backend Workflow (Skills & MCP)
+
+When designing, writing, auditing, or debugging Convex backend code in `convex/`:
+
+1. **Check version-matched docs and `convex-expert` first**: Read `node_modules/convex/docs/what-to-use-when.md` (and the relevant guide in `node_modules/convex/docs/`) together with `.agents/skills/convex-expert/SKILL.md` before writing `convex/` code. Use `.agents/skills/convex/SKILL.md` to route to specialized `convex-*` skills (e.g., `convex-design`, `convex-auth`, `convex-crons`, `convex-migrate`, `convex-test`, `convex-suggest`).
+2. **Audit and verify before shipping**: Use `convex-reviewer` and `convex-authz` for security, validator, index, and performance checks, and `convex-verify` / `convex-test` to validate behavior.
+3. **Inspect live deployments via Convex MCP**: Use the configured Convex MCP server (`status`, `tables`, `functionSpec`, `data`, `logs`, `insights`, `runOneoffQuery`) to inspect dev deployments rather than guessing schemas or runtime behavior.
+4. **Keep Convex AI files current**: Refresh managed docs pointers and `.agents/skills/convex*` skills with `npx convex ai-files update` (configured in `convex.json`). `@convex-dev/eslint-plugin` and `npm run typecheck` enforce idiomatic Convex patterns and types.
+
 ## Tech Stack & Architecture
 
 - **Desktop / Build**: Electron + Electron Forge + Vite 8 (`vite.main.config.mts`, `vite.preload.config.mts`, `vite.renderer.config.mts`), path aliases `@/*` -> `src/*` and `@convex/*` -> `convex/*`.
@@ -30,15 +39,20 @@ Apply both skills within the strict `shadcn/ui` (`base-luma`) rules above — do
 - **Forms & Validation**: `@tanstack/react-form` + `zod` (share schemas in `src/shared/`).
 - **Backend & Auth**: Convex (`convex/`) + Convex Auth v2 (`@convex-dev/auth` with `auth`, `authPassword`, and `authUsername` components) wired via `ConvexAuthProvider` in `src/components/convex-client-provider.tsx`. Do not manually edit generated `convex/_generated/`.
 - **Persistence**: `electron-store` in the main process (`src/main/`), exposed to the renderer only via typed `contextBridge` IPC in `src/preload.ts` and `src/shared/ipc.ts`.
+- **Testing**: Vitest (`vitest.config.mts` with `convex` in `edge-runtime` via `convex-test` and `renderer` in `jsdom` via Testing Library) and Playwright (`playwright.config.mts`, `e2e/`) launching Electron with isolated `userDataDir` fixtures.
 
 ## Code Style & Checks
 
 - Prefer `const` arrow functions and `const` arrow React components (enforced by ESLint).
+- Prefer `type` over `interface` for TypeScript type definitions (enforced by ESLint; use `interface` only when required for declaration merging).
+- Avoid code comments (enforced by `eslint-plugin-no-comments`); only `WHY` comments and tool/compiler directives (`/// <reference ...>`, `eslint`, `global`/`globals`, `@ts-*`, `prettier-ignore`, `@vite-ignore`, `@vitest-environment`, `v8 ignore`) are allowed.
 - Prefer default exports for standalone React component modules (TanStack Router route files in `src/routes/` use named `export const Route`).
 - Run checks before finishing changes:
   ```bash
   npm run lint
   npm run typecheck
+  npm run test:run
+  npm run test:e2e
   ```
 
 <!-- BEGIN:convex-agent-rules -->

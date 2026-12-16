@@ -3,10 +3,12 @@ import js from '@eslint/js';
 import pluginRouter from '@tanstack/eslint-plugin-router';
 import eslintConfigPrettier from 'eslint-config-prettier/flat';
 import { importX } from 'eslint-plugin-import-x';
+import noComments from 'eslint-plugin-no-comments';
 import perfectionist from 'eslint-plugin-perfectionist';
 import preferArrowFunctions from 'eslint-plugin-prefer-arrow-functions';
 import reactHooks from 'eslint-plugin-react-hooks';
 import { reactRefresh } from 'eslint-plugin-react-refresh';
+import tailwindcss from 'eslint-plugin-tailwindcss';
 import { defineConfig, globalIgnores } from 'eslint/config';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
@@ -17,6 +19,9 @@ export default defineConfig([
     '.convex/',
     'out/',
     '.agents/',
+    'coverage/',
+    'playwright-report/',
+    'test-results/',
     'convex/_generated/',
     'src/routeTree.gen.ts',
     'src/components/ui/',
@@ -28,13 +33,32 @@ export default defineConfig([
   ...pluginRouter.configs['flat/react-recommended'],
   ...convexPlugin.configs.recommended,
   perfectionist.configs['recommended-natural'],
+  tailwindcss.configs.recommended,
   {
     plugins: {
       'import-x': importX,
+      'no-comments': noComments,
       'prefer-arrow-functions': preferArrowFunctions,
     },
     rules: {
+      '@typescript-eslint/consistent-type-definitions': ['error', 'type'],
       'func-style': ['error', 'expression'],
+      'no-comments/disallowComments': [
+        'error',
+        {
+          allow: [
+            'WHY\\b',
+            '/\\s*<reference\\b',
+            'eslint\\b',
+            'globals?\\b',
+            '@ts-(expect-error|ignore|nocheck|check)\\b',
+            'prettier-ignore\\b',
+            '@vite-ignore\\b',
+            '@vitest-environment\\b',
+            'v8 ignore\\b',
+          ],
+        },
+      ],
       'no-restricted-syntax': [
         'error',
         {
@@ -63,6 +87,12 @@ export default defineConfig([
         },
       ],
       'prefer-const': 'error',
+      'tailwindcss/classnames-order': 'off',
+    },
+    settings: {
+      tailwindcss: {
+        cssConfigPath: './src/index.css',
+      },
     },
   },
   {
@@ -77,6 +107,19 @@ export default defineConfig([
     rules: {
       'import-x/prefer-default-export': 'off',
       'react-refresh/only-export-components': 'off',
+    },
+  },
+  {
+    files: ['**/*.d.ts'],
+    rules: {
+      '@typescript-eslint/consistent-type-definitions': 'off',
+    },
+  },
+  {
+    files: ['e2e/**/*.{ts,mts}', 'convex/**/*.ts'],
+    rules: {
+      'no-empty-pattern': 'off',
+      'react-hooks/rules-of-hooks': 'off',
     },
   },
   {

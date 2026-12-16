@@ -220,7 +220,7 @@ const TasksCard = () => {
                     />
                     <Label
                       className={cn(
-                        'min-w-0 flex-1 cursor-pointer leading-snug font-normal break-words',
+                        'min-w-0 flex-1 cursor-pointer leading-snug font-normal wrap-break-word',
                         task.isCompleted &&
                           'text-muted-foreground line-through',
                       )}
