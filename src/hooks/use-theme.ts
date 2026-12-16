@@ -36,7 +36,7 @@ export const persistThemeToStorage = (
   try {
     window.localStorage.setItem(storageKey, theme);
   } catch {
-    // Ignore storage write errors in restricted environments.
+    // WHY: Ignore storage write errors in restricted environments.
   }
 };
 

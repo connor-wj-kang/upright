@@ -2,6 +2,9 @@
 .convex/
 out/
 .agents/
+coverage/
+playwright-report/
+test-results/
 convex/_generated/
 package-lock.json
 skills-lock.json

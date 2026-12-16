@@ -5,9 +5,9 @@ import { api } from '@convex/_generated/api';
 
 import { convex } from '@/lib/convex';
 
-interface ConvexClientProviderProps {
+type ConvexClientProviderProps = {
   children: ReactNode;
-}
+};
 
 const ConvexClientProvider = ({ children }: ConvexClientProviderProps) => {
   if (!convex) {

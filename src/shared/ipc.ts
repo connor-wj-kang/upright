@@ -5,12 +5,13 @@ export const SETTINGS_IPC_CHANNELS = {
   save: 'settings:save',
 } as const;
 
-export interface ElectronAPI {
+export type ElectronAPI = {
   getSettings: () => Promise<AppSettings>;
   saveSettings: (settings: AppSettings) => Promise<AppSettings>;
-}
+};
 
 declare global {
+  // eslint-disable-next-line @typescript-eslint/consistent-type-definitions -- Required for global Window declaration merging.
   interface Window {
     electronAPI?: ElectronAPI;
   }

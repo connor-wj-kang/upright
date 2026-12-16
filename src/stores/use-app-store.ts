@@ -7,7 +7,7 @@ import {
   type Theme,
 } from '@/shared/settings';
 
-interface AppState {
+type AppState = {
   count: number;
   increment: () => void;
   loadSettings: () => Promise<AppSettings>;
@@ -16,7 +16,7 @@ interface AppState {
   setTheme: (theme: Theme) => Promise<AppSettings>;
   settings: AppSettings;
   settingsLoaded: boolean;
-}
+};
 
 export const useAppStore = create<AppState>()((set, get) => ({
   count: 0,

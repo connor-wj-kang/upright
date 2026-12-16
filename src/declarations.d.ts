@@ -11,3 +11,8 @@ interface ImportMetaEnv {
 }
 
 declare module '*.css';
+
+declare module 'eslint-plugin-no-comments' {
+  const plugin: import('eslint').ESLint.Plugin;
+  export default plugin;
+}

@@ -21,6 +21,7 @@ const router = createRouter({
 });
 
 declare module '@tanstack/react-router' {
+  // eslint-disable-next-line @typescript-eslint/consistent-type-definitions -- Required for TanStack Router module augmentation.
   interface Register {
     router: typeof router;
   }
