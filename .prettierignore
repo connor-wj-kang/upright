@@ -1,0 +1,7 @@
+.vite/
+out/
+.agents/
+package-lock.json
+skills-lock.json
+src/routeTree.gen.ts
+src/components/ui/

@@ -1,7 +1,8 @@
 import { useForm } from '@tanstack/react-form';
 import { createFileRoute } from '@tanstack/react-router';
 import { CheckCircle2Icon } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+
 import { Button } from '@/components/ui/button';
 import {
   Card,
@@ -21,34 +22,40 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import {
-  settingsSchema,
   type AppSettings,
+  settingsSchema,
   type Theme,
 } from '@/shared/settings';
 import { useAppStore } from '@/stores/use-app-store';
 
-const THEME_ITEMS: Array<{ value: Theme; label: string }> = [
-  { value: 'system', label: 'System' },
-  { value: 'light', label: 'Light' },
-  { value: 'dark', label: 'Dark' },
+const THEME_ITEMS: Array<{ label: string; value: Theme }> = [
+  { label: 'System', value: 'system' },
+  { label: 'Light', value: 'light' },
+  { label: 'Dark', value: 'dark' },
 ];
 
 const SettingsPage = () => {
   const settings = useAppStore((state) => state.settings);
   const saveSettings = useAppStore((state) => state.saveSettings);
-  const [savedMessage, setSavedMessage] = useState<string | null>(null);
+  const [savedMessage, setSavedMessage] = useState<null | string>(null);
 
   const form = useForm({
     defaultValues: settings satisfies AppSettings,
-    validators: {
-      onChange: settingsSchema,
-    },
     onSubmit: async ({ value }) => {
       setSavedMessage(null);
       await saveSettings(settingsSchema.parse(value));
       setSavedMessage('Settings saved to electron-store.');
     },
+    validators: {
+      onChange: settingsSchema,
+    },
   });
+
+  useEffect(() => {
+    if (form.getFieldValue('theme') !== settings.theme) {
+      form.setFieldValue('theme', settings.theme);
+    }
+  }, [form, settings.theme]);
 
   return (
     <Card>
@@ -75,15 +82,15 @@ const SettingsPage = () => {
                 <div className="flex flex-col gap-2">
                   <Label htmlFor={field.name}>Display name</Label>
                   <Input
+                    aria-invalid={hasErrors}
                     id={field.name}
                     name={field.name}
-                    value={field.state.value}
-                    aria-invalid={hasErrors}
                     onBlur={field.handleBlur}
                     onChange={(event) => {
                       setSavedMessage(null);
                       field.handleChange(event.target.value);
                     }}
+                    value={field.state.value}
                   />
                   {hasErrors && (
                     <p className="text-xs text-destructive">
@@ -104,17 +111,17 @@ const SettingsPage = () => {
                 <Label htmlFor={field.name}>Theme</Label>
                 <Select
                   items={THEME_ITEMS}
-                  value={field.state.value}
                   onValueChange={(value) => {
                     if (value) {
                       setSavedMessage(null);
                       field.handleChange(value);
                     }
                   }}
+                  value={field.state.value}
                 >
                   <SelectTrigger
-                    id={field.name}
                     className="w-full"
+                    id={field.name}
                     onBlur={field.handleBlur}
                   >
                     <SelectValue placeholder="Select a theme" />
@@ -135,9 +142,9 @@ const SettingsPage = () => {
             {(field) => (
               <div className="flex items-center gap-2.5">
                 <Checkbox
+                  checked={field.state.value}
                   id={field.name}
                   name={field.name}
-                  checked={field.state.value}
                   onBlur={field.handleBlur}
                   onCheckedChange={(checked) => {
                     setSavedMessage(null);
@@ -154,7 +161,7 @@ const SettingsPage = () => {
           >
             {([canSubmit, isSubmitting]) => (
               <div className="flex items-center gap-3 pt-1">
-                <Button type="submit" disabled={!canSubmit || isSubmitting}>
+                <Button disabled={!canSubmit || isSubmitting} type="submit">
                   {isSubmitting ? 'Saving...' : 'Save settings'}
                 </Button>
                 {savedMessage && (

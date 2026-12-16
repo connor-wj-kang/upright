@@ -8,15 +8,15 @@ export const settingsSchema = z.object({
     .trim()
     .min(1, 'Display name is required')
     .max(50, 'Display name must be at most 50 characters'),
-  theme: themeSchema,
   notificationsEnabled: z.boolean(),
+  theme: themeSchema,
 });
 
-export type Theme = z.infer<typeof themeSchema>;
 export type AppSettings = z.infer<typeof settingsSchema>;
+export type Theme = z.infer<typeof themeSchema>;
 
 export const defaultSettings: AppSettings = {
   displayName: 'User',
-  theme: 'system',
   notificationsEnabled: true,
+  theme: 'system',
 };
