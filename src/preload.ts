@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import { SETTINGS_IPC_CHANNELS, type ElectronAPI } from './shared/ipc';
+
+import { type ElectronAPI, SETTINGS_IPC_CHANNELS } from './shared/ipc';
 
 const electronAPI: ElectronAPI = {
   getSettings: () => ipcRenderer.invoke(SETTINGS_IPC_CHANNELS.get),

@@ -10,7 +10,16 @@ Instructions for AI coding agents working in this repository.
   ```bash
   npx shadcn@latest add <component>
   ```
-- **Do NOT touch `src/components/ui/`.** Files in `src/components/ui/` are owned and managed strictly by the `shadcn` CLI. Do not manually edit, refactor, reformat, or hand-write files in `src/components/ui/`. This directory is intentionally ignored by ESLint (`eslint.config.mts`) and `oxfmt` (`.oxfmtrc.json`).
+- **Do NOT touch `src/components/ui/`.** Files in `src/components/ui/` are owned and managed strictly by the `shadcn` CLI. Do not manually edit, refactor, reformat, or hand-write files in `src/components/ui/`. This directory is intentionally ignored by ESLint (`eslint.config.mts`) and Prettier (`.prettierignore`).
+
+## UI/UX Design Workflow (Skills)
+
+When designing, building, or redesigning UI/UX in this repository, follow this two-stage skill workflow:
+
+1. **Design first with `ui-taste`** (`.agents/skills/ui-taste/SKILL.md`): Use the `ui-taste` skill first to establish layout direction, user flows, anti-slop craft, and the initial UI/UX design.
+2. **Refine afterward with `refactoring-ui`** (`.agents/skills/refactoring-ui/SKILL.md`): Use the `refactoring-ui` skill afterward to audit and refine visual hierarchy, spacing rhythm, typography, contrast, depth, and layout composition.
+
+Apply both skills within the strict `shadcn/ui` (`base-luma`) rules above — do not introduce custom CSS themes, override component internals, or edit `src/components/ui/`.
 
 ## Tech Stack & Architecture
 

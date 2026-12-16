@@ -1,5 +1,6 @@
 import { createFileRoute, Link } from '@tanstack/react-router';
 import { PlusIcon, RotateCcwIcon, SettingsIcon } from 'lucide-react';
+
 import { Button, buttonVariants } from '@/components/ui/button';
 import {
   Card,
@@ -43,11 +44,11 @@ const HomePage = () => {
             <span className="text-lg font-semibold tabular-nums">{count}</span>
           </div>
           <div className="flex items-center gap-2">
-            <Button type="button" onClick={increment}>
+            <Button onClick={increment} type="button">
               <PlusIcon />
               Increment
             </Button>
-            <Button type="button" variant="outline" onClick={resetCount}>
+            <Button onClick={resetCount} type="button" variant="outline">
               <RotateCcwIcon />
               Reset
             </Button>
@@ -57,8 +58,8 @@ const HomePage = () => {
 
       <CardFooter className="border-t border-border">
         <Link
+          className={cn(buttonVariants({ size: 'sm', variant: 'secondary' }))}
           to="/settings"
-          className={cn(buttonVariants({ variant: 'secondary', size: 'sm' }))}
         >
           <SettingsIcon />
           Manage settings

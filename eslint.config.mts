@@ -1,9 +1,12 @@
 import js from '@eslint/js';
-import { defineConfig, globalIgnores } from 'eslint/config';
+import pluginRouter from '@tanstack/eslint-plugin-router';
+import eslintConfigPrettier from 'eslint-config-prettier/flat';
 import { importX } from 'eslint-plugin-import-x';
+import perfectionist from 'eslint-plugin-perfectionist';
 import preferArrowFunctions from 'eslint-plugin-prefer-arrow-functions';
 import reactHooks from 'eslint-plugin-react-hooks';
 import { reactRefresh } from 'eslint-plugin-react-refresh';
+import { defineConfig, globalIgnores } from 'eslint/config';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
@@ -11,6 +14,7 @@ export default defineConfig([
   globalIgnores([
     '.vite/',
     'out/',
+    '.agents/',
     'src/routeTree.gen.ts',
     'src/components/ui/',
   ]),
@@ -18,42 +22,57 @@ export default defineConfig([
   tseslint.configs.recommended,
   reactHooks.configs.flat.recommended,
   reactRefresh.configs.vite(),
+  ...pluginRouter.configs['flat/react-recommended'],
+  perfectionist.configs['recommended-natural'],
   {
     plugins: {
-      'prefer-arrow-functions': preferArrowFunctions,
       'import-x': importX,
+      'prefer-arrow-functions': preferArrowFunctions,
     },
     rules: {
-      'prefer-const': 'error',
       'func-style': ['error', 'expression'],
+      'no-restricted-syntax': [
+        'error',
+        {
+          message:
+            'Use a const arrow function and default export it separately (e.g. const fn = () => ...; export default fn;).',
+          selector: 'ExportDefaultDeclaration > FunctionDeclaration',
+        },
+      ],
+      'perfectionist/sort-objects': [
+        'error',
+        {
+          type: 'unsorted',
+          useConfigurationIf: {
+            matchesAstSelector:
+              ':matches(CallExpression[callee.name=/^create.*Route/], CallExpression[callee.callee.name=/^create.*Route/]) > ObjectExpression',
+          },
+        },
+        {
+          type: 'natural',
+        },
+      ],
       'prefer-arrow-functions/prefer-arrow-functions': [
         'error',
         {
           allowObjectProperties: true,
         },
       ],
-      'no-restricted-syntax': [
-        'error',
-        {
-          selector: 'ExportDefaultDeclaration > FunctionDeclaration',
-          message:
-            'Use a const arrow function and default export it separately (e.g. const fn = () => ...; export default fn;).',
-        },
-      ],
+      'prefer-const': 'error',
     },
   },
   {
     files: ['**/*.{jsx,tsx}'],
     rules: {
-      'import-x/prefer-default-export': 'error',
       'import-x/no-anonymous-default-export': 'error',
+      'import-x/prefer-default-export': 'error',
     },
   },
   {
     files: ['src/routes/**/*.{ts,tsx}'],
     rules: {
-      'react-refresh/only-export-components': 'off',
       'import-x/prefer-default-export': 'off',
+      'react-refresh/only-export-components': 'off',
     },
   },
   {
@@ -64,4 +83,5 @@ export default defineConfig([
       },
     },
   },
+  eslintConfigPrettier,
 ]);
