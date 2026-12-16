@@ -1,0 +1,32 @@
+# AGENTS.md
+
+Instructions for AI coding agents working in this repository.
+
+## UI & shadcn/ui Rules (Strict)
+
+- **Use shadcn/ui (`base-luma` preset) exclusively for UI.** Stick to the default Luma design tokens, variants, spacing, and typography defined in `src/index.css` and `components.json`.
+- **Use default shadcn/ui components — do not build custom UI.** Compose screens from official shadcn/ui primitives (Base UI + Lucide icons) and standard Tailwind layout utilities (flex/grid/gap/padding) without overriding component styles or writing custom CSS themes.
+- **If a UI component is missing, add it with the shadcn CLI:**
+  ```bash
+  npx shadcn@latest add <component>
+  ```
+- **Do NOT touch `src/components/ui/`.** Files in `src/components/ui/` are owned and managed strictly by the `shadcn` CLI. Do not manually edit, refactor, reformat, or hand-write files in `src/components/ui/`. This directory is intentionally ignored by ESLint (`eslint.config.mts`) and `oxfmt` (`.oxfmtrc.json`).
+
+## Tech Stack & Architecture
+
+- **Desktop / Build**: Electron + Electron Forge + Vite 8 (`vite.main.config.mts`, `vite.preload.config.mts`, `vite.renderer.config.mts`), path alias `@/*` -> `src/*`.
+- **UI**: React 19, Tailwind CSS v4, shadcn/ui (`base-luma` / `@base-ui/react`, `lucide-react`, `@fontsource-variable/inter`).
+- **Routing**: `@tanstack/react-router` with file-based routes in `src/routes/` and `createHashHistory()` for Electron compatibility. Do not manually edit generated `src/routeTree.gen.ts`.
+- **State**: `zustand` (`src/stores/`).
+- **Forms & Validation**: `@tanstack/react-form` + `zod` (share schemas in `src/shared/`).
+- **Persistence**: `electron-store` in the main process (`src/main/`), exposed to the renderer only via typed `contextBridge` IPC in `src/preload.ts` and `src/shared/ipc.ts`.
+
+## Code Style & Checks
+
+- Prefer `const` arrow functions and `const` arrow React components (enforced by ESLint).
+- Prefer default exports for standalone React component modules (TanStack Router route files in `src/routes/` use named `export const Route`).
+- Run checks before finishing changes:
+  ```bash
+  npm run lint
+  npm run typecheck
+  ```
