@@ -23,11 +23,12 @@ Apply both skills within the strict `shadcn/ui` (`base-luma`) rules above — do
 
 ## Tech Stack & Architecture
 
-- **Desktop / Build**: Electron + Electron Forge + Vite 8 (`vite.main.config.mts`, `vite.preload.config.mts`, `vite.renderer.config.mts`), path alias `@/*` -> `src/*`.
+- **Desktop / Build**: Electron + Electron Forge + Vite 8 (`vite.main.config.mts`, `vite.preload.config.mts`, `vite.renderer.config.mts`), path aliases `@/*` -> `src/*` and `@convex/*` -> `convex/*`.
 - **UI**: React 19, Tailwind CSS v4, shadcn/ui (`base-luma` / `@base-ui/react`, `lucide-react`, `@fontsource-variable/inter`).
 - **Routing**: `@tanstack/react-router` with file-based routes in `src/routes/` and `createHashHistory()` for Electron compatibility. Do not manually edit generated `src/routeTree.gen.ts`.
 - **State**: `zustand` (`src/stores/`).
 - **Forms & Validation**: `@tanstack/react-form` + `zod` (share schemas in `src/shared/`).
+- **Backend & Auth**: Convex (`convex/`) + Convex Auth v2 (`@convex-dev/auth` with `auth`, `authPassword`, and `authUsername` components) wired via `ConvexAuthProvider` in `src/components/convex-client-provider.tsx`. Do not manually edit generated `convex/_generated/`.
 - **Persistence**: `electron-store` in the main process (`src/main/`), exposed to the renderer only via typed `contextBridge` IPC in `src/preload.ts` and `src/shared/ipc.ts`.
 
 ## Code Style & Checks
@@ -39,3 +40,21 @@ Apply both skills within the strict `shadcn/ui` (`base-luma`) rules above — do
   npm run lint
   npm run typecheck
   ```
+
+<!-- BEGIN:convex-agent-rules -->
+
+## This is NOT the Convex you know
+
+<!-- prettier-ignore -->
+This version of Convex may differ from your training data: APIs, conventions and
+recommended components may all have changed. Before writing any Convex code,
+read `node_modules/convex/docs/what-to-use-when.md` first, then the relevant
+guide in `node_modules/convex/docs/`. They match the installed version.
+
+`node_modules/convex/docs/index.md` lists every page.
+
+`npx convex dev` adds this block back if it's removed, so commit it with your
+work.
+
+<!-- To turn this off, run npx convex ai-files disable. -->
+<!-- END:convex-agent-rules -->

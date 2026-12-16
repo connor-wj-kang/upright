@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from '@tanstack/react-router';
 import { PlusIcon, RotateCcwIcon, SettingsIcon } from 'lucide-react';
 
+import ConvexTasksSection from '@/components/convex-tasks-section';
 import { Button, buttonVariants } from '@/components/ui/button';
 import {
   Card,
@@ -20,52 +21,65 @@ const HomePage = () => {
   const resetCount = useAppStore((state) => state.resetCount);
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="text-xl">
-          Welcome, {settings.displayName}
-        </CardTitle>
-        <CardDescription>
-          Theme:{' '}
-          <span className="font-medium text-foreground">{settings.theme}</span>{' '}
-          · Notifications:{' '}
-          <span className="font-medium text-foreground">
-            {settings.notificationsEnabled ? 'On' : 'Off'}
-          </span>
-        </CardDescription>
-      </CardHeader>
+    <div className="flex flex-col gap-6">
+      <ConvexTasksSection />
 
-      <CardContent>
-        <div className="flex items-center justify-between gap-4 rounded-3xl bg-muted/60 px-4 py-3">
-          <div className="flex flex-col">
-            <span className="text-xs text-muted-foreground">
-              Zustand counter
+      <Card size="sm">
+        <CardHeader>
+          <CardTitle className="text-lg">
+            Welcome, {settings.displayName}
+          </CardTitle>
+          <CardDescription>
+            Theme:{' '}
+            <span className="font-medium text-foreground">
+              {settings.theme}
+            </span>{' '}
+            · Notifications:{' '}
+            <span className="font-medium text-foreground">
+              {settings.notificationsEnabled ? 'On' : 'Off'}
             </span>
-            <span className="text-lg font-semibold tabular-nums">{count}</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <Button onClick={increment} type="button">
-              <PlusIcon />
-              Increment
-            </Button>
-            <Button onClick={resetCount} type="button" variant="outline">
-              <RotateCcwIcon />
-              Reset
-            </Button>
-          </div>
-        </div>
-      </CardContent>
+          </CardDescription>
+        </CardHeader>
 
-      <CardFooter className="border-t border-border">
-        <Link
-          className={cn(buttonVariants({ size: 'sm', variant: 'secondary' }))}
-          to="/settings"
-        >
-          <SettingsIcon />
-          Manage settings
-        </Link>
-      </CardFooter>
-    </Card>
+        <CardContent>
+          <div className="flex items-center justify-between gap-4 rounded-3xl bg-muted/60 px-4 py-3">
+            <div className="flex flex-col">
+              <span className="text-xs text-muted-foreground">
+                Zustand counter
+              </span>
+              <span className="text-lg font-semibold tabular-nums">
+                {count}
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              <Button onClick={increment} size="sm" type="button">
+                <PlusIcon data-icon="inline-start" />
+                Increment
+              </Button>
+              <Button
+                onClick={resetCount}
+                size="sm"
+                type="button"
+                variant="outline"
+              >
+                <RotateCcwIcon data-icon="inline-start" />
+                Reset
+              </Button>
+            </div>
+          </div>
+        </CardContent>
+
+        <CardFooter className="border-t border-border">
+          <Link
+            className={cn(buttonVariants({ size: 'sm', variant: 'secondary' }))}
+            to="/settings"
+          >
+            <SettingsIcon data-icon="inline-start" />
+            Manage settings
+          </Link>
+        </CardFooter>
+      </Card>
+    </div>
   );
 };
 

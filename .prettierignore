@@ -1,6 +1,8 @@
 .vite/
+.convex/
 out/
 .agents/
+convex/_generated/
 package-lock.json
 skills-lock.json
 src/routeTree.gen.ts

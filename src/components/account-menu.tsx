@@ -1,0 +1,77 @@
+import { useAuthActions } from '@convex-dev/auth/react';
+import { api } from '@convex/_generated/api';
+import { Authenticated, useQuery } from 'convex/react';
+import { LogOutIcon, UserIcon } from 'lucide-react';
+import { useState } from 'react';
+
+import { Button } from '@/components/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { isConvexConfigured } from '@/lib/convex';
+
+const SignedInAccountMenu = () => {
+  const user = useQuery(api.users.current);
+  const { signOut } = useAuthActions();
+  const [signingOut, setSigningOut] = useState(false);
+
+  const label = user?.username ? `@${user.username}` : 'Account';
+
+  const handleSignOut = async () => {
+    setSigningOut(true);
+    try {
+      await signOut();
+    } finally {
+      setSigningOut(false);
+    }
+  };
+
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <Button disabled={signingOut} size="sm" variant="outline">
+            <UserIcon data-icon="inline-start" />
+            <span className="max-w-28 truncate">{label}</span>
+          </Button>
+        }
+      />
+      <DropdownMenuContent align="end">
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>
+            {user?.username ? `Signed in as @${user.username}` : 'Signed in'}
+          </DropdownMenuLabel>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            disabled={signingOut}
+            onClick={() => void handleSignOut()}
+            variant="destructive"
+          >
+            <LogOutIcon />
+            {signingOut ? 'Signing out…' : 'Sign out'}
+          </DropdownMenuItem>
+        </DropdownMenuGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+};
+
+const AccountMenu = () => {
+  if (!isConvexConfigured) {
+    return null;
+  }
+
+  return (
+    <Authenticated>
+      <SignedInAccountMenu />
+    </Authenticated>
+  );
+};
+
+export default AccountMenu;
