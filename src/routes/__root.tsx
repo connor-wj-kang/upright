@@ -1,6 +1,7 @@
 import { createRootRoute, Link, Outlet } from '@tanstack/react-router';
 import { HomeIcon, SettingsIcon } from 'lucide-react';
 
+import AccountMenu from '@/components/account-menu';
 import ModeToggle from '@/components/mode-toggle';
 import { buttonVariants } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -30,7 +31,7 @@ const RootLayout = () => {
                 }}
                 to="/"
               >
-                <HomeIcon />
+                <HomeIcon data-icon="inline-start" />
                 Home
               </Link>
               <Link
@@ -46,10 +47,11 @@ const RootLayout = () => {
                 }}
                 to="/settings"
               >
-                <SettingsIcon />
+                <SettingsIcon data-icon="inline-start" />
                 Settings
               </Link>
             </nav>
+            <AccountMenu />
             <ModeToggle />
           </div>
         </div>

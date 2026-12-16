@@ -1,3 +1,4 @@
+import convexPlugin from '@convex-dev/eslint-plugin';
 import js from '@eslint/js';
 import pluginRouter from '@tanstack/eslint-plugin-router';
 import eslintConfigPrettier from 'eslint-config-prettier/flat';
@@ -13,8 +14,10 @@ import tseslint from 'typescript-eslint';
 export default defineConfig([
   globalIgnores([
     '.vite/',
+    '.convex/',
     'out/',
     '.agents/',
+    'convex/_generated/',
     'src/routeTree.gen.ts',
     'src/components/ui/',
   ]),
@@ -23,6 +26,7 @@ export default defineConfig([
   reactHooks.configs.flat.recommended,
   reactRefresh.configs.vite(),
   ...pluginRouter.configs['flat/react-recommended'],
+  ...convexPlugin.configs.recommended,
   perfectionist.configs['recommended-natural'],
   {
     plugins: {
