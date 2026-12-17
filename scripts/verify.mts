@@ -2,6 +2,21 @@ import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { performance } from 'node:perf_hooks';
 
+type VerifyStep = {
+  args: string[];
+  command: string;
+  fatal?: boolean;
+  name: string;
+};
+
+type VerifyStepResult = {
+  durationMs: number;
+  exitCode: number;
+  name: string;
+  ok: boolean;
+  summary: string;
+};
+
 const rootDir = path.resolve(import.meta.dirname, '..');
 const jsonMode = process.argv.includes('--json');
 const staticOnly = process.argv.includes('--static-only');
@@ -12,12 +27,12 @@ const ansiEscapePattern = new RegExp(
   'g',
 );
 
-const binPath = (name) =>
+const binPath = (name: string): string =>
   path.join(rootDir, 'node_modules', '.bin', isWindows ? `${name}.cmd` : name);
 
-const stripAnsi = (text) => text.replace(ansiEscapePattern, '');
+const stripAnsi = (text: string): string => text.replace(ansiEscapePattern, '');
 
-const buildSummary = (ok, stdout, stderr) => {
+const buildSummary = (ok: boolean, stdout: string, stderr: string): string => {
   const combined = stripAnsi(`${stdout}\n${stderr}`)
     .split(/\r?\n/u)
     .map((line) => line.trimEnd())
@@ -53,11 +68,11 @@ const buildSummary = (ok, stdout, stderr) => {
   const truncated = excerpt.slice(0, maxChars);
   const remaining = combined.length - maxLines;
   return remaining > 0
-    ? `${truncated}\n... (+${remaining} more line(s))`
+    ? `${truncated}\n... (+${String(remaining)} more line(s))`
     : `${truncated}...`;
 };
 
-const runStep = (step) => {
+const runStep = (step: VerifyStep): VerifyStepResult => {
   const start = performance.now();
   const result = spawnSync(step.command, step.args, {
     cwd: rootDir,
@@ -81,7 +96,7 @@ const runStep = (step) => {
   };
 };
 
-const staticSteps = [
+const staticSteps: VerifyStep[] = [
   {
     args: ['compile', '--project', './project.inlang', '--silent'],
     command: binPath('paraglide-js'),
@@ -89,7 +104,7 @@ const staticSteps = [
     name: 'i18n:compile',
   },
   {
-    args: [path.join(rootDir, 'scripts', 'check-i18n.mjs')],
+    args: [path.join(rootDir, 'scripts', 'check-i18n.mts')],
     command: process.execPath,
     name: 'i18n:check',
   },
@@ -125,7 +140,7 @@ const staticSteps = [
   },
 ];
 
-const testSteps = [
+const testSteps: VerifyStep[] = [
   {
     args: ['run'],
     command: binPath('vitest'),
@@ -135,7 +150,7 @@ const testSteps = [
 
 const stepsToRun = staticOnly ? staticSteps : [...staticSteps, ...testSteps];
 const totalStart = performance.now();
-const results = [];
+const results: VerifyStepResult[] = [];
 
 for (const step of stepsToRun) {
   const stepResult = runStep(step);
@@ -163,13 +178,13 @@ if (jsonMode) {
 } else {
   for (const step of results) {
     const status = step.ok ? 'PASS' : 'FAIL';
-    console.log(`[${status}] ${step.name} (${step.durationMs}ms)`);
+    console.log(`[${status}] ${step.name} (${String(step.durationMs)}ms)`);
     if (!step.ok) {
       console.error(step.summary);
     }
   }
   console.log(
-    `\nVerification ${ok ? 'passed' : 'failed'} in ${durationMs}ms (${results.filter((step) => step.ok).length}/${results.length} steps passed).`,
+    `\nVerification ${ok ? 'passed' : 'failed'} in ${String(durationMs)}ms (${String(results.filter((step) => step.ok).length)}/${String(results.length)} steps passed).`,
   );
 }
 
