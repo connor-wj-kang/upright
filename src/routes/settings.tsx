@@ -23,30 +23,48 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { LOCALE_LABELS, useLocale } from '@/hooks/use-locale';
 import {
+  formatSettingsValidationError,
+  getThemeLabel,
+} from '@/lib/i18n-labels';
+import { m } from '@/paraglide/messages';
+import {
+  type AppLocale,
   type AppSettings,
   settingsSchema,
   type Theme,
 } from '@/shared/settings';
 import { useAppStore } from '@/stores/use-app-store';
 
-const THEME_ITEMS: Array<{ label: string; value: Theme }> = [
-  { label: 'System', value: 'system' },
-  { label: 'Light', value: 'light' },
-  { label: 'Dark', value: 'dark' },
-];
+const THEME_VALUES: readonly Theme[] = ['system', 'light', 'dark'];
 
 const SettingsPage = () => {
+  const { locales } = useLocale();
   const settings = useAppStore((state) => state.settings);
   const saveSettings = useAppStore((state) => state.saveSettings);
-  const [savedMessage, setSavedMessage] = useState<null | string>(null);
+  const [saved, setSaved] = useState(false);
+
+  const localeItems: Array<{ label: string; value: AppLocale }> = locales.map(
+    (value) => ({
+      label: LOCALE_LABELS[value],
+      value,
+    }),
+  );
+
+  const themeItems: Array<{ label: string; value: Theme }> = THEME_VALUES.map(
+    (value) => ({
+      label: getThemeLabel(value),
+      value,
+    }),
+  );
 
   const form = useForm({
     defaultValues: settings satisfies AppSettings,
     onSubmit: async ({ value }) => {
-      setSavedMessage(null);
+      setSaved(false);
       await saveSettings(settingsSchema.parse(value));
-      setSavedMessage('Settings saved to electron-store.');
+      setSaved(true);
     },
     validators: {
       onChange: settingsSchema,
@@ -59,14 +77,18 @@ const SettingsPage = () => {
     }
   }, [form, settings.theme]);
 
+  useEffect(() => {
+    if (form.getFieldValue('locale') !== settings.locale) {
+      form.setFieldValue('locale', settings.locale);
+    }
+  }, [form, settings.locale]);
+
   return (
     <div className="flex flex-col gap-6">
       <Card>
         <CardHeader>
-          <CardTitle className="text-xl">Settings</CardTitle>
-          <CardDescription>
-            Validated with Zod + TanStack Form and persisted via electron-store.
-          </CardDescription>
+          <CardTitle className="text-xl">{m.settings_title()}</CardTitle>
+          <CardDescription>{m.settings_description()}</CardDescription>
         </CardHeader>
 
         <CardContent>
@@ -83,14 +105,16 @@ const SettingsPage = () => {
                 const hasErrors = field.state.meta.errors.length > 0;
                 return (
                   <div className="flex flex-col gap-2">
-                    <Label htmlFor={field.name}>Display name</Label>
+                    <Label htmlFor={field.name}>
+                      {m.settings_display_name_label()}
+                    </Label>
                     <Input
                       aria-invalid={hasErrors}
                       id={field.name}
                       name={field.name}
                       onBlur={field.handleBlur}
                       onChange={(event) => {
-                        setSavedMessage(null);
+                        setSaved(false);
                         field.handleChange(event.target.value);
                       }}
                       value={field.state.value}
@@ -98,7 +122,11 @@ const SettingsPage = () => {
                     {hasErrors && (
                       <p className="text-xs text-destructive">
                         {field.state.meta.errors
-                          .map((error) => error?.message)
+                          .map((error) =>
+                            error?.message
+                              ? formatSettingsValidationError(error.message)
+                              : undefined,
+                          )
                           .filter(Boolean)
                           .join(', ')}
                       </p>
@@ -108,40 +136,85 @@ const SettingsPage = () => {
               }}
             </form.Field>
 
-            <form.Field name="theme">
-              {(field) => (
-                <div className="flex flex-col gap-2">
-                  <Label htmlFor={field.name}>Theme</Label>
-                  <Select
-                    items={THEME_ITEMS}
-                    onValueChange={(value) => {
-                      if (value) {
-                        setSavedMessage(null);
-                        field.handleChange(value);
-                      }
-                    }}
-                    value={field.state.value}
-                  >
-                    <SelectTrigger
-                      className="w-full"
-                      id={field.name}
-                      onBlur={field.handleBlur}
+            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+              <form.Field name="locale">
+                {(field) => (
+                  <div className="flex flex-col gap-2">
+                    <Label htmlFor={field.name}>
+                      {m.settings_language_label()}
+                    </Label>
+                    <Select
+                      items={localeItems}
+                      onValueChange={(value) => {
+                        if (value) {
+                          setSaved(false);
+                          field.handleChange(value);
+                        }
+                      }}
+                      value={field.state.value}
                     >
-                      <SelectValue placeholder="Select a theme" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectGroup>
-                        {THEME_ITEMS.map((item) => (
-                          <SelectItem key={item.value} value={item.value}>
-                            {item.label}
-                          </SelectItem>
-                        ))}
-                      </SelectGroup>
-                    </SelectContent>
-                  </Select>
-                </div>
-              )}
-            </form.Field>
+                      <SelectTrigger
+                        className="w-full"
+                        id={field.name}
+                        onBlur={field.handleBlur}
+                      >
+                        <SelectValue
+                          placeholder={m.settings_language_placeholder()}
+                        />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectGroup>
+                          {localeItems.map((item) => (
+                            <SelectItem key={item.value} value={item.value}>
+                              {item.label}
+                            </SelectItem>
+                          ))}
+                        </SelectGroup>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
+              </form.Field>
+
+              <form.Field name="theme">
+                {(field) => (
+                  <div className="flex flex-col gap-2">
+                    <Label htmlFor={field.name}>
+                      {m.settings_theme_label()}
+                    </Label>
+                    <Select
+                      items={themeItems}
+                      onValueChange={(value) => {
+                        if (value) {
+                          setSaved(false);
+                          field.handleChange(value);
+                        }
+                      }}
+                      value={field.state.value}
+                    >
+                      <SelectTrigger
+                        className="w-full"
+                        id={field.name}
+                        onBlur={field.handleBlur}
+                      >
+                        <SelectValue
+                          placeholder={m.settings_theme_placeholder()}
+                        />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectGroup>
+                          {themeItems.map((item) => (
+                            <SelectItem key={item.value} value={item.value}>
+                              {item.label}
+                            </SelectItem>
+                          ))}
+                        </SelectGroup>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
+              </form.Field>
+            </div>
 
             <form.Field name="notificationsEnabled">
               {(field) => (
@@ -152,11 +225,13 @@ const SettingsPage = () => {
                     name={field.name}
                     onBlur={field.handleBlur}
                     onCheckedChange={(checked) => {
-                      setSavedMessage(null);
+                      setSaved(false);
                       field.handleChange(checked);
                     }}
                   />
-                  <Label htmlFor={field.name}>Enable notifications</Label>
+                  <Label htmlFor={field.name}>
+                    {m.settings_notifications_label()}
+                  </Label>
                 </div>
               )}
             </form.Field>
@@ -167,12 +242,12 @@ const SettingsPage = () => {
               {([canSubmit, isSubmitting]) => (
                 <div className="flex items-center gap-3 pt-1">
                   <Button disabled={!canSubmit || isSubmitting} type="submit">
-                    {isSubmitting ? 'Saving...' : 'Save settings'}
+                    {isSubmitting ? m.settings_saving() : m.settings_save()}
                   </Button>
-                  {savedMessage && (
+                  {saved && (
                     <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
                       <CheckCircle2Icon className="size-4 text-primary" />
-                      {savedMessage}
+                      {m.settings_saved()}
                     </p>
                   )}
                 </div>

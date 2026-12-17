@@ -4,15 +4,17 @@ import type {
 } from '@convex-dev/auth/methods/username-password/react';
 import type { ChangePasswordResult } from '@convex-dev/auth/methods/username-password/server';
 
-type ChangePasswordUserError = Extract<
+import { m } from '@/paraglide/messages';
+
+export type ChangePasswordUserError = Extract<
   ChangePasswordResult,
   { success: false }
 >['userError'];
-type SignInUserError = Extract<
+export type SignInUserError = Extract<
   SignInWithUsernamePasswordResult,
   { status: 'error' }
 >['userError'];
-type SignUpUserError = Extract<
+export type SignUpUserError = Extract<
   SignUpWithUsernamePasswordResult,
   { status: 'error' }
 >['userError'];
@@ -20,24 +22,26 @@ type SignUpUserError = Extract<
 export const formatSignInError = (userError: SignInUserError): string => {
   switch (userError.error) {
     case 'INVALID_CREDENTIALS':
-      return 'Incorrect username or password.';
+      return m.auth_error_invalid_credentials();
     case 'OTHER_ERROR':
       console.error('Sign-in failed:', userError.cause);
-      return 'Unable to sign in right now. Make sure the Convex backend is running and try again.';
+      return m.auth_error_sign_in_other();
     case 'PASSWORD_HAS_SURROUNDING_WHITESPACE':
-      return "Password can't start or end with spaces.";
+      return m.auth_error_password_whitespace();
     case 'PASSWORD_TOO_LONG':
-      return `Password must be at most ${userError.maximumLength} characters.`;
+      return m.auth_error_password_too_long({ max: userError.maximumLength });
     case 'PASSWORD_TOO_SHORT':
-      return `Password must be at least ${userError.minimumLength} characters.`;
+      return m.auth_error_password_too_short({ min: userError.minimumLength });
     case 'RATE_LIMITED':
-      return `Too many attempts. Try again in ${Math.ceil(userError.retryAfterMs / 1000)} seconds.`;
+      return m.auth_error_rate_limited({
+        seconds: Math.ceil(userError.retryAfterMs / 1000),
+      });
     case 'USER_NOT_FOUND':
-      return 'No account exists with that username.';
+      return m.auth_error_user_not_found();
     default: {
       const unexpected: never = userError;
       console.error('Unexpected sign-in error:', unexpected);
-      return 'Something went wrong. Please try again.';
+      return m.auth_error_unexpected();
     }
   }
 };
@@ -46,29 +50,29 @@ export const formatSignUpError = (userError: SignUpUserError): string => {
   switch (userError.error) {
     case 'OTHER_ERROR':
       console.error('Sign-up failed:', userError.cause);
-      return 'Unable to create your account right now. Make sure the Convex backend is running and try again.';
+      return m.auth_error_sign_up_other();
     case 'PASSWORD_HAS_SURROUNDING_WHITESPACE':
-      return "Password can't start or end with spaces.";
+      return m.auth_error_password_whitespace();
     case 'PASSWORD_TOO_COMMON':
-      return 'That password is too common. Choose a stronger password.';
+      return m.auth_error_password_too_common();
     case 'PASSWORD_TOO_LONG':
-      return `Password must be at most ${userError.maximumLength} characters.`;
+      return m.auth_error_password_too_long({ max: userError.maximumLength });
     case 'PASSWORD_TOO_SHORT':
-      return `Password must be at least ${userError.minimumLength} characters.`;
+      return m.auth_error_password_too_short({ min: userError.minimumLength });
     case 'USERNAME_HAS_INVALID_CHARACTERS':
-      return 'Username contains characters that are not allowed.';
+      return m.auth_error_username_invalid_chars();
     case 'USERNAME_HAS_SURROUNDING_WHITESPACE':
-      return "Username can't start or end with spaces.";
+      return m.auth_error_username_whitespace();
     case 'USERNAME_TAKEN':
-      return 'That username is already taken.';
+      return m.auth_error_username_taken();
     case 'USERNAME_TOO_LONG':
-      return `Username must be at most ${userError.maximumLength} characters.`;
+      return m.auth_error_username_too_long({ max: userError.maximumLength });
     case 'USERNAME_TOO_SHORT':
-      return `Username must be at least ${userError.minimumLength} characters.`;
+      return m.auth_error_username_too_short({ min: userError.minimumLength });
     default: {
       const unexpected: never = userError;
       console.error('Unexpected sign-up error:', unexpected);
-      return 'Something went wrong. Please try again.';
+      return m.auth_error_unexpected();
     }
   }
 };
@@ -78,23 +82,29 @@ export const formatChangePasswordError = (
 ): string => {
   switch (userError.error) {
     case 'INVALID_CREDENTIALS':
-      return 'Current password is incorrect.';
+      return m.auth_error_current_password_incorrect();
     case 'NOT_LOGGED_IN':
-      return 'Your session has ended. Sign in again to change your password.';
+      return m.auth_error_not_logged_in();
     case 'PASSWORD_HAS_SURROUNDING_WHITESPACE':
-      return "New password can't start or end with spaces.";
+      return m.auth_error_new_password_whitespace();
     case 'PASSWORD_TOO_COMMON':
-      return 'That password is too common. Choose a stronger password.';
+      return m.auth_error_password_too_common();
     case 'PASSWORD_TOO_LONG':
-      return `New password must be at most ${userError.maximumLength} characters.`;
+      return m.auth_error_new_password_too_long({
+        max: userError.maximumLength,
+      });
     case 'PASSWORD_TOO_SHORT':
-      return `New password must be at least ${userError.minimumLength} characters.`;
+      return m.auth_error_new_password_too_short({
+        min: userError.minimumLength,
+      });
     case 'RATE_LIMITED':
-      return `Too many attempts. Try again in ${Math.ceil(userError.retryAfterMs / 1000)} seconds.`;
+      return m.auth_error_rate_limited({
+        seconds: Math.ceil(userError.retryAfterMs / 1000),
+      });
     default: {
       const unexpected: never = userError;
       console.error('Unexpected password change error:', unexpected);
-      return 'Something went wrong. Please try again.';
+      return m.auth_error_unexpected();
     }
   }
 };

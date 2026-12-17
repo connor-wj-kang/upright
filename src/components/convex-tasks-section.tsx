@@ -1,3 +1,4 @@
+import { ParaglideMessage } from '@inlang/paraglide-js-react';
 import { Authenticated, AuthLoading, Unauthenticated } from 'convex/react';
 import { Loader2Icon, TerminalIcon } from 'lucide-react';
 
@@ -10,17 +11,27 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
+import { useLocale } from '@/hooks/use-locale';
 import { isConvexConfigured } from '@/lib/convex';
+import { m } from '@/paraglide/messages';
 
 const ConvexTasksSection = () => {
+  useLocale();
+
   if (!isConvexConfigured) {
     return (
       <Card>
         <CardHeader>
-          <CardTitle className="text-xl">Connect Convex</CardTitle>
+          <CardTitle className="text-xl">{m.convex_connect_title()}</CardTitle>
           <CardDescription>
-            Set <code className="font-mono text-xs">VITE_CONVEX_URL</code> by
-            starting a local or cloud Convex deployment.
+            <ParaglideMessage
+              markup={{
+                code: ({ children }) => (
+                  <code className="font-mono text-xs">{children}</code>
+                ),
+              }}
+              message={m.convex_connect_description}
+            />
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -40,15 +51,13 @@ const ConvexTasksSection = () => {
       <AuthLoading>
         <Card>
           <CardHeader>
-            <CardTitle className="text-xl">Tasks</CardTitle>
-            <CardDescription>
-              Checking your Convex Auth session…
-            </CardDescription>
+            <CardTitle className="text-xl">{m.tasks_title()}</CardTitle>
+            <CardDescription>{m.convex_checking_session()}</CardDescription>
           </CardHeader>
           <CardContent>
             <div className="flex items-center justify-center gap-2 rounded-3xl bg-muted/40 px-4 py-8 text-sm text-muted-foreground">
               <Loader2Icon className="size-4 animate-spin" />
-              <span>Connecting to Convex…</span>
+              <span>{m.convex_connecting()}</span>
             </div>
           </CardContent>
         </Card>

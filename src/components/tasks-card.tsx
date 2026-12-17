@@ -27,16 +27,34 @@ import {
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { useLocale } from '@/hooks/use-locale';
 import { cn } from '@/lib/utils';
+import { m } from '@/paraglide/messages';
 
-const getMutationErrorMessage = (error: unknown, fallback: string): string => {
-  if (error instanceof ConvexError && typeof error.data === 'string') {
-    return error.data;
+type TaskErrorState = {
+  cause: unknown;
+  operation: 'create' | 'delete' | 'update';
+};
+
+const getMutationErrorMessage = (error: TaskErrorState): string => {
+  if (
+    error.cause instanceof ConvexError &&
+    typeof error.cause.data === 'string'
+  ) {
+    return error.cause.data;
   }
-  return fallback;
+  switch (error.operation) {
+    case 'create':
+      return m.tasks_error_create();
+    case 'delete':
+      return m.tasks_error_delete();
+    case 'update':
+      return m.tasks_error_update();
+  }
 };
 
 const TasksCard = () => {
+  useLocale();
   const user = useQuery(api.users.current);
   const tasks = useQuery(api.tasks.list);
   const createTask = useMutation(api.tasks.create);
@@ -48,8 +66,9 @@ const TasksCard = () => {
   const [creating, setCreating] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [busyTaskIds, setBusyTaskIds] = useState<Set<string>>(() => new Set());
-  const [error, setError] = useState<null | string>(null);
+  const [taskError, setTaskError] = useState<null | TaskErrorState>(null);
 
+  const error = taskError ? getMutationErrorMessage(taskError) : null;
   const totalCount = tasks?.length ?? 0;
   const completedCount = tasks
     ? tasks.filter((task) => task.isCompleted).length
@@ -75,43 +94,37 @@ const TasksCard = () => {
       return;
     }
 
-    setError(null);
+    setTaskError(null);
     setCreating(true);
     try {
       await createTask({ text: trimmed });
       setDraft('');
     } catch (cause) {
-      setError(
-        getMutationErrorMessage(cause, 'Could not add task. Try again.'),
-      );
+      setTaskError({ cause, operation: 'create' });
     } finally {
       setCreating(false);
     }
   };
 
   const handleToggle = async (taskId: Id<'tasks'>) => {
-    setError(null);
+    setTaskError(null);
     setTaskBusy(taskId, true);
     try {
       await toggleTask({ id: taskId });
     } catch (cause) {
-      setError(
-        getMutationErrorMessage(cause, 'Could not update task. Try again.'),
-      );
+      setTaskError({ cause, operation: 'update' });
     } finally {
       setTaskBusy(taskId, false);
     }
   };
 
   const handleRemove = async (taskId: Id<'tasks'>) => {
-    setError(null);
+    setTaskError(null);
     setTaskBusy(taskId, true);
     try {
       await removeTask({ id: taskId });
     } catch (cause) {
-      setError(
-        getMutationErrorMessage(cause, 'Could not delete task. Try again.'),
-      );
+      setTaskError({ cause, operation: 'delete' });
     } finally {
       setTaskBusy(taskId, false);
     }
@@ -129,16 +142,16 @@ const TasksCard = () => {
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-xl">Tasks</CardTitle>
+        <CardTitle className="text-xl">{m.tasks_title()}</CardTitle>
         <CardDescription>
           {user?.username
-            ? `Synced live with Convex for @${user.username}.`
-            : 'Synced live with your Convex deployment.'}
+            ? m.tasks_description_user({ username: user.username })
+            : m.tasks_description_default()}
         </CardDescription>
         {tasks !== undefined ? (
           <CardAction>
             <span className="text-xs text-muted-foreground tabular-nums">
-              {remainingCount} left · {totalCount} total
+              {m.tasks_counts({ remaining: remainingCount, total: totalCount })}
             </span>
           </CardAction>
         ) : null}
@@ -150,7 +163,7 @@ const TasksCard = () => {
           onSubmit={(event) => void handleCreate(event)}
         >
           <Label className="sr-only" htmlFor="new-task">
-            New task
+            {m.tasks_new_label()}
           </Label>
           <Input
             aria-invalid={error !== null}
@@ -159,10 +172,10 @@ const TasksCard = () => {
             maxLength={200}
             name="task"
             onChange={(event) => {
-              setError(null);
+              setTaskError(null);
               setDraft(event.target.value);
             }}
-            placeholder="Add a task..."
+            placeholder={m.tasks_new_placeholder()}
             value={draft}
           />
           <Button disabled={creating || !draft.trim()} type="submit">
@@ -171,7 +184,7 @@ const TasksCard = () => {
             ) : (
               <PlusIcon data-icon="inline-start" />
             )}
-            Add
+            {m.tasks_add()}
           </Button>
         </form>
 
@@ -188,17 +201,18 @@ const TasksCard = () => {
         {tasks === undefined ? (
           <div className="flex items-center justify-center gap-2 rounded-3xl bg-muted/40 px-4 py-8 text-sm text-muted-foreground">
             <Loader2Icon className="size-4 animate-spin" />
-            <span>Loading tasks…</span>
+            <span>{m.tasks_loading()}</span>
           </div>
         ) : tasks.length === 0 ? (
           <div className="flex flex-col items-center gap-2 rounded-3xl bg-muted/40 px-6 py-8 text-center">
             <div className="flex size-10 items-center justify-center rounded-2xl bg-muted text-muted-foreground">
               <CheckSquareIcon className="size-5" />
             </div>
-            <p className="text-sm font-medium text-foreground">No tasks yet</p>
+            <p className="text-sm font-medium text-foreground">
+              {m.tasks_empty_title()}
+            </p>
             <p className="max-w-xs text-xs text-muted-foreground">
-              Add your first task above to test real-time Convex queries and
-              mutations.
+              {m.tasks_empty_description()}
             </p>
           </div>
         ) : (
@@ -230,7 +244,7 @@ const TasksCard = () => {
                     </Label>
                   </div>
                   <Button
-                    aria-label={`Delete "${task.text}"`}
+                    aria-label={m.tasks_delete_aria({ text: task.text })}
                     className="text-muted-foreground hover:text-destructive"
                     disabled={isBusy}
                     onClick={() => void handleRemove(task._id)}
@@ -250,8 +264,11 @@ const TasksCard = () => {
       <CardFooter className="justify-between border-t border-border">
         <span className="text-xs text-muted-foreground tabular-nums">
           {totalCount > 0
-            ? `${completedCount} of ${totalCount} completed`
-            : 'Real-time subscription active'}
+            ? m.tasks_completed_summary({
+                completed: completedCount,
+                total: totalCount,
+              })
+            : m.tasks_subscription_active()}
         </span>
         <Button
           disabled={signingOut}
@@ -265,7 +282,7 @@ const TasksCard = () => {
           ) : (
             <LogOutIcon data-icon="inline-start" />
           )}
-          {signingOut ? 'Signing out…' : 'Sign out'}
+          {signingOut ? m.account_signing_out() : m.account_sign_out()}
         </Button>
       </CardFooter>
     </Card>

@@ -7,6 +7,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 
 import ConvexClientProvider from '@/components/convex-client-provider';
+import LocaleProvider from '@/components/locale-provider';
 import ThemeProvider from '@/components/theme-provider';
 import { THEME_STORAGE_KEY } from '@/hooks/use-theme';
 
@@ -34,10 +35,12 @@ if (!rootElement) {
 
 createRoot(rootElement).render(
   <StrictMode>
-    <ThemeProvider defaultTheme="system" storageKey={THEME_STORAGE_KEY}>
-      <ConvexClientProvider>
-        <RouterProvider router={router} />
-      </ConvexClientProvider>
-    </ThemeProvider>
+    <LocaleProvider>
+      <ThemeProvider defaultTheme="system" storageKey={THEME_STORAGE_KEY}>
+        <ConvexClientProvider>
+          <RouterProvider router={router} />
+        </ConvexClientProvider>
+      </ThemeProvider>
+    </LocaleProvider>
   </StrictMode>,
 );

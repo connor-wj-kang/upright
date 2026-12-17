@@ -2,18 +2,23 @@ import { createRootRoute, Link, Outlet } from '@tanstack/react-router';
 import { HomeIcon, SettingsIcon } from 'lucide-react';
 
 import AccountMenu from '@/components/account-menu';
+import LanguageToggle from '@/components/language-toggle';
 import ModeToggle from '@/components/mode-toggle';
 import { buttonVariants } from '@/components/ui/button';
+import { useLocale } from '@/hooks/use-locale';
 import { cn } from '@/lib/utils';
+import { m } from '@/paraglide/messages';
 import { useAppStore } from '@/stores/use-app-store';
 
 const RootLayout = () => {
+  useLocale();
+
   return (
     <div className="min-h-screen bg-background text-foreground">
       <header className="border-b border-border bg-card/80 backdrop-blur-sm">
         <div className="mx-auto flex max-w-2xl items-center justify-between px-6 py-4">
           <span className="font-heading text-base font-semibold tracking-tight">
-            Upright
+            {m.app_title()}
           </span>
           <div className="flex items-center gap-2">
             <nav className="flex items-center gap-2">
@@ -32,7 +37,7 @@ const RootLayout = () => {
                 to="/"
               >
                 <HomeIcon data-icon="inline-start" />
-                Home
+                {m.nav_home()}
               </Link>
               <Link
                 activeProps={{
@@ -48,10 +53,11 @@ const RootLayout = () => {
                 to="/settings"
               >
                 <SettingsIcon data-icon="inline-start" />
-                Settings
+                {m.nav_settings()}
               </Link>
             </nav>
             <AccountMenu />
+            <LanguageToggle />
             <ModeToggle />
           </div>
         </div>

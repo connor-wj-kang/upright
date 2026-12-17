@@ -1,5 +1,6 @@
 import type { Plugin } from 'vite';
 
+import { paraglideVitePlugin } from '@inlang/paraglide-js';
 import react from '@vitejs/plugin-react';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -39,6 +40,7 @@ export default defineConfig({
         'convex/_generated/**',
         'e2e/**',
         'src/components/ui/**',
+        'src/paraglide/**',
         'src/routeTree.gen.ts',
         'src/test/**',
       ],
@@ -71,7 +73,12 @@ export default defineConfig({
       },
       {
         extends: true,
-        plugins: [react()],
+        plugins: [
+          paraglideVitePlugin({
+            project: './project.inlang',
+          }),
+          react(),
+        ],
         test: {
           environment: 'jsdom',
           include: ['src/**/*.test.{ts,tsx}'],

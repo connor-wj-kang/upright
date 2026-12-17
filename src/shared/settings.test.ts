@@ -8,12 +8,14 @@ describe('settingsSchema', () => {
 
     const parsed = settingsSchema.parse({
       displayName: '  Connor  ',
+      locale: 'zh-CN',
       notificationsEnabled: false,
       theme: 'dark',
     });
 
     expect(parsed).toEqual({
       displayName: 'Connor',
+      locale: 'zh-CN',
       notificationsEnabled: false,
       theme: 'dark',
     });
@@ -33,11 +35,17 @@ describe('settingsSchema', () => {
     expect(longResult.success).toBe(false);
   });
 
-  it('rejects unsupported themes', () => {
-    const result = settingsSchema.safeParse({
+  it('rejects unsupported themes and locales', () => {
+    const themeResult = settingsSchema.safeParse({
       ...defaultSettings,
       theme: 'sepia',
     });
-    expect(result.success).toBe(false);
+    expect(themeResult.success).toBe(false);
+
+    const localeResult = settingsSchema.safeParse({
+      ...defaultSettings,
+      locale: 'fr',
+    });
+    expect(localeResult.success).toBe(false);
   });
 });

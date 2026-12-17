@@ -1,7 +1,9 @@
 import { create } from 'zustand';
 
+import { getStoredLocale, syncParaglideLocale } from '@/hooks/use-locale';
 import { getStoredTheme, THEME_STORAGE_KEY } from '@/hooks/use-theme';
 import {
+  type AppLocale,
   type AppSettings,
   defaultSettings,
   type Theme,
@@ -13,6 +15,7 @@ type AppState = {
   loadSettings: () => Promise<AppSettings>;
   resetCount: () => void;
   saveSettings: (nextSettings: AppSettings) => Promise<AppSettings>;
+  setLocale: (locale: AppLocale) => Promise<AppSettings>;
   setTheme: (theme: Theme) => Promise<AppSettings>;
   settings: AppSettings;
   settingsLoaded: boolean;
@@ -29,8 +32,10 @@ export const useAppStore = create<AppState>()((set, get) => ({
       ? await window.electronAPI.getSettings()
       : {
           ...get().settings,
+          locale: getStoredLocale(get().settings.locale),
           theme: getStoredTheme(THEME_STORAGE_KEY, get().settings.theme),
         };
+    syncParaglideLocale(loaded.locale);
     set({ settings: loaded, settingsLoaded: true });
     return loaded;
   },
@@ -39,7 +44,30 @@ export const useAppStore = create<AppState>()((set, get) => ({
     const saved = window.electronAPI
       ? await window.electronAPI.saveSettings(nextSettings)
       : nextSettings;
+    syncParaglideLocale(saved.locale);
     set({ settings: saved, settingsLoaded: true });
+    return saved;
+  },
+  setLocale: async (locale) => {
+    const baseSettings = get().settingsLoaded
+      ? get().settings
+      : await get().loadSettings();
+    const nextSettings: AppSettings = {
+      ...baseSettings,
+      locale,
+    };
+    syncParaglideLocale(locale);
+    set({ settings: nextSettings, settingsLoaded: true });
+    const saved = window.electronAPI
+      ? await window.electronAPI.saveSettings(nextSettings)
+      : nextSettings;
+    set((state) => {
+      if (state.settings === nextSettings) {
+        syncParaglideLocale(saved.locale);
+        return { settings: saved, settingsLoaded: true };
+      }
+      return state;
+    });
     return saved;
   },
   setTheme: async (theme) => {

@@ -1,0 +1,135 @@
+name: Release Electron
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_call:
+    inputs:
+      tag_name:
+        description: Release tag to build and publish installers for
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      tag_name:
+        description: Optional release tag (leave empty to only upload build artifacts)
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ inputs.tag_name || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            name: linux-x64
+            os: ubuntu-latest
+          - arch: arm64
+            name: macos-arm64
+            os: macos-latest
+          - arch: x64
+            name: macos-x64
+            os: macos-latest
+          - arch: x64
+            name: windows-x64
+            os: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.tag_name || github.ref }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          cache: npm
+          node-version-file: .nvmrc
+
+      - name: Install Linux packaging dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y dpkg fakeroot rpm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build Electron installers
+        env:
+          VITE_CONVEX_URL: ${{ vars.VITE_CONVEX_URL || secrets.VITE_CONVEX_URL }}
+        run: npx electron-forge make --arch "${{ matrix.arch }}"
+
+      - name: Collect release installers
+        shell: bash
+        run: |
+          mkdir -p release-files
+          find out/make -type f \( \
+            -name '*.deb' -o \
+            -name '*.rpm' -o \
+            -name '*.zip' -o \
+            -name '*.exe' -o \
+            -name '*.nupkg' -o \
+            -name 'RELEASES' \
+          \) -exec cp -v -- {} release-files/ \;
+          ls -la release-files
+          test -n "$(ls -A release-files)"
+
+      - name: Upload platform installers
+        uses: actions/upload-artifact@v7
+        with:
+          if-no-files-found: error
+          name: installers-${{ matrix.name }}
+          path: release-files/*
+          retention-days: 14
+
+  publish:
+    name: Publish GitHub Release
+    needs: build
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.tag_name != '' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all platform installers
+        uses: actions/download-artifact@v8
+        with:
+          merge-multiple: true
+          path: release-assets
+          pattern: installers-*
+
+      - name: Generate SHA256 checksums
+        run: |
+          cd release-assets
+          sha256sum -- * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Upload assets to GitHub Release
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+          INPUT_TAG: ${{ inputs.tag_name }}
+        run: |
+          TAG="${INPUT_TAG}"
+          if [ -z "$TAG" ] && [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            TAG="${GITHUB_REF_NAME}"
+          fi
+
+          if [ -z "$TAG" ]; then
+            echo "::error::Could not determine release tag."
+            exit 1
+          fi
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" release-assets/* --clobber
+          else
+            gh release create "$TAG" release-assets/* --title "$TAG" --generate-notes
+          fi

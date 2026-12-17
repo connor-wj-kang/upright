@@ -35,11 +35,13 @@ When designing, writing, auditing, or debugging Convex backend code in `convex/`
 - **Desktop / Build**: Electron + Electron Forge + Vite 8 (`vite.main.config.mts`, `vite.preload.config.mts`, `vite.renderer.config.mts`), path aliases `@/*` -> `src/*` and `@convex/*` -> `convex/*`.
 - **UI**: React 19, Tailwind CSS v4, shadcn/ui (`base-luma` / `@base-ui/react`, `lucide-react`, `@fontsource-variable/inter`).
 - **Routing**: `@tanstack/react-router` with file-based routes in `src/routes/` and `createHashHistory()` for Electron compatibility. Do not manually edit generated `src/routeTree.gen.ts`.
+- **i18n**: Paraglide JS (`@inlang/paraglide-js`, `@inlang/paraglide-js-react`) configured in `project.inlang/` with catalogs in `messages/{en,zh-CN}.json`, `LocaleProvider`/`useLocale` in `src/components/locale-provider.tsx` & `src/hooks/use-locale.ts`, and `paraglideVitePlugin` in `vite.renderer.config.mts` & `vitest.config.mts`. Do not manually edit generated `src/paraglide/`.
 - **State**: `zustand` (`src/stores/`).
 - **Forms & Validation**: `@tanstack/react-form` + `zod` (share schemas in `src/shared/`).
 - **Backend & Auth**: Convex (`convex/`) + Convex Auth v2 (`@convex-dev/auth` with `auth`, `authPassword`, and `authUsername` components) wired via `ConvexAuthProvider` in `src/components/convex-client-provider.tsx`. Do not manually edit generated `convex/_generated/`.
 - **Persistence**: `electron-store` in the main process (`src/main/`), exposed to the renderer only via typed `contextBridge` IPC in `src/preload.ts` and `src/shared/ipc.ts`.
 - **Testing**: Vitest (`vitest.config.mts` with `convex` in `edge-runtime` via `convex-test` and `renderer` in `jsdom` via Testing Library) and Playwright (`playwright.config.mts`, `e2e/`) launching Electron with isolated `userDataDir` fixtures.
+- **Git Hooks & CI/CD**: Commitlint (`commitlint.config.mts`, Conventional Commits), Husky (`.husky/pre-commit` running `lint-staged`, `.husky/commit-msg` running `commitlint`), and GitHub Actions in `.github/workflows/` (`ci.yml`, `release-please.yml`, `release.yml`, `deploy-convex.yml`).
 
 ## Code Style & Checks
 
