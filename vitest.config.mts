@@ -1,7 +1,8 @@
 import type { Plugin } from 'vite';
 
 import { paraglideVitePlugin } from '@inlang/paraglide-js';
-import react from '@vitejs/plugin-react';
+import babel from '@rolldown/plugin-babel';
+import react, { reactCompilerPreset } from '@vitejs/plugin-react';
 import fs from 'node:fs';
 import path from 'node:path';
 import { configDefaults, defineConfig } from 'vitest/config';
@@ -78,6 +79,9 @@ export default defineConfig({
             project: './project.inlang',
           }),
           react(),
+          babel({
+            presets: [reactCompilerPreset()],
+          }),
         ],
         test: {
           environment: 'jsdom',

@@ -12,9 +12,15 @@ import {
   LocaleProviderContext,
   type LocaleProviderState,
   syncParaglideLocale,
+  type TranslateFn,
 } from '@/hooks/use-locale';
 import { m } from '@/paraglide/messages';
-import { baseLocale, getTextDirection, locales } from '@/paraglide/runtime';
+import {
+  baseLocale,
+  getTextDirection,
+  locales,
+  type LocalizedString,
+} from '@/paraglide/runtime';
 import { useAppStore } from '@/stores/use-app-store';
 
 type LocaleProviderProps = {
@@ -42,7 +48,7 @@ const LocaleProvider = ({
     const root = window.document.documentElement;
     root.lang = locale;
     root.dir = getTextDirection(locale);
-    window.document.title = m.app_title();
+    window.document.title = m.app_title(undefined, { locale });
   }, [locale]);
 
   const setLocale = useCallback(
@@ -54,13 +60,25 @@ const LocaleProvider = ({
     [setStoreLocale],
   );
 
+  const t = useCallback<TranslateFn>(
+    <TInputs,>(
+      message: (
+        inputs: TInputs,
+        options?: { locale?: AppLocale },
+      ) => LocalizedString,
+      inputs?: TInputs,
+    ) => message(inputs as TInputs, { locale }),
+    [locale],
+  );
+
   const value = useMemo<LocaleProviderState>(
     () => ({
       locale,
       locales,
       setLocale,
+      t,
     }),
-    [locale, setLocale],
+    [locale, setLocale, t],
   );
 
   return (

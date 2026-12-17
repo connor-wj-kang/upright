@@ -27,7 +27,7 @@ import {
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { useLocale } from '@/hooks/use-locale';
+import { type AppLocale, useLocale } from '@/hooks/use-locale';
 import { cn } from '@/lib/utils';
 import { m } from '@/paraglide/messages';
 
@@ -36,25 +36,29 @@ type TaskErrorState = {
   operation: 'create' | 'delete' | 'update';
 };
 
-const getMutationErrorMessage = (error: TaskErrorState): string => {
+const getMutationErrorMessage = (
+  error: TaskErrorState,
+  locale: AppLocale,
+): string => {
   if (
     error.cause instanceof ConvexError &&
     typeof error.cause.data === 'string'
   ) {
     return error.cause.data;
   }
+  const options = { locale };
   switch (error.operation) {
     case 'create':
-      return m.tasks_error_create();
+      return m.tasks_error_create(undefined, options);
     case 'delete':
-      return m.tasks_error_delete();
+      return m.tasks_error_delete(undefined, options);
     case 'update':
-      return m.tasks_error_update();
+      return m.tasks_error_update(undefined, options);
   }
 };
 
 const TasksCard = () => {
-  useLocale();
+  const { locale, t } = useLocale();
   const user = useQuery(api.users.current);
   const tasks = useQuery(api.tasks.list);
   const createTask = useMutation(api.tasks.create);
@@ -68,7 +72,7 @@ const TasksCard = () => {
   const [busyTaskIds, setBusyTaskIds] = useState<Set<string>>(() => new Set());
   const [taskError, setTaskError] = useState<null | TaskErrorState>(null);
 
-  const error = taskError ? getMutationErrorMessage(taskError) : null;
+  const error = taskError ? getMutationErrorMessage(taskError, locale) : null;
   const totalCount = tasks?.length ?? 0;
   const completedCount = tasks
     ? tasks.filter((task) => task.isCompleted).length
@@ -142,16 +146,19 @@ const TasksCard = () => {
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-xl">{m.tasks_title()}</CardTitle>
+        <CardTitle className="text-xl">{t(m.tasks_title)}</CardTitle>
         <CardDescription>
           {user?.username
-            ? m.tasks_description_user({ username: user.username })
-            : m.tasks_description_default()}
+            ? t(m.tasks_description_user, { username: user.username })
+            : t(m.tasks_description_default)}
         </CardDescription>
         {tasks !== undefined ? (
           <CardAction>
             <span className="text-xs text-muted-foreground tabular-nums">
-              {m.tasks_counts({ remaining: remainingCount, total: totalCount })}
+              {t(m.tasks_counts, {
+                remaining: remainingCount,
+                total: totalCount,
+              })}
             </span>
           </CardAction>
         ) : null}
@@ -163,7 +170,7 @@ const TasksCard = () => {
           onSubmit={(event) => void handleCreate(event)}
         >
           <Label className="sr-only" htmlFor="new-task">
-            {m.tasks_new_label()}
+            {t(m.tasks_new_label)}
           </Label>
           <Input
             aria-invalid={error !== null}
@@ -175,7 +182,7 @@ const TasksCard = () => {
               setTaskError(null);
               setDraft(event.target.value);
             }}
-            placeholder={m.tasks_new_placeholder()}
+            placeholder={t(m.tasks_new_placeholder)}
             value={draft}
           />
           <Button disabled={creating || !draft.trim()} type="submit">
@@ -184,7 +191,7 @@ const TasksCard = () => {
             ) : (
               <PlusIcon data-icon="inline-start" />
             )}
-            {m.tasks_add()}
+            {t(m.tasks_add)}
           </Button>
         </form>
 
@@ -201,7 +208,7 @@ const TasksCard = () => {
         {tasks === undefined ? (
           <div className="flex items-center justify-center gap-2 rounded-3xl bg-muted/40 px-4 py-8 text-sm text-muted-foreground">
             <Loader2Icon className="size-4 animate-spin" />
-            <span>{m.tasks_loading()}</span>
+            <span>{t(m.tasks_loading)}</span>
           </div>
         ) : tasks.length === 0 ? (
           <div className="flex flex-col items-center gap-2 rounded-3xl bg-muted/40 px-6 py-8 text-center">
@@ -209,10 +216,10 @@ const TasksCard = () => {
               <CheckSquareIcon className="size-5" />
             </div>
             <p className="text-sm font-medium text-foreground">
-              {m.tasks_empty_title()}
+              {t(m.tasks_empty_title)}
             </p>
             <p className="max-w-xs text-xs text-muted-foreground">
-              {m.tasks_empty_description()}
+              {t(m.tasks_empty_description)}
             </p>
           </div>
         ) : (
@@ -244,7 +251,7 @@ const TasksCard = () => {
                     </Label>
                   </div>
                   <Button
-                    aria-label={m.tasks_delete_aria({ text: task.text })}
+                    aria-label={t(m.tasks_delete_aria, { text: task.text })}
                     className="text-muted-foreground hover:text-destructive"
                     disabled={isBusy}
                     onClick={() => void handleRemove(task._id)}
@@ -264,11 +271,11 @@ const TasksCard = () => {
       <CardFooter className="justify-between border-t border-border">
         <span className="text-xs text-muted-foreground tabular-nums">
           {totalCount > 0
-            ? m.tasks_completed_summary({
+            ? t(m.tasks_completed_summary, {
                 completed: completedCount,
                 total: totalCount,
               })
-            : m.tasks_subscription_active()}
+            : t(m.tasks_subscription_active)}
         </span>
         <Button
           disabled={signingOut}
@@ -282,7 +289,7 @@ const TasksCard = () => {
           ) : (
             <LogOutIcon data-icon="inline-start" />
           )}
-          {signingOut ? m.account_signing_out() : m.account_sign_out()}
+          {signingOut ? t(m.account_signing_out) : t(m.account_sign_out)}
         </Button>
       </CardFooter>
     </Card>

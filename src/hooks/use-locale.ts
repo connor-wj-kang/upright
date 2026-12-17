@@ -3,6 +3,7 @@ import { createContext, useContext } from 'react';
 import {
   baseLocale,
   type Locale,
+  type LocalizedString,
   localStorageKey,
   setLocale as setParaglideLocale,
 } from '@/paraglide/runtime';
@@ -21,6 +22,23 @@ export type LocaleProviderState = {
   locale: AppLocale;
   locales: readonly AppLocale[];
   setLocale: (locale: AppLocale) => void;
+  t: TranslateFn;
+};
+
+export type TranslateFn = {
+  (
+    message: (
+      inputs?: Record<string, never>,
+      options?: { locale?: AppLocale },
+    ) => LocalizedString,
+  ): LocalizedString;
+  <TInputs>(
+    message: (
+      inputs: TInputs,
+      options?: { locale?: AppLocale },
+    ) => LocalizedString,
+    inputs: TInputs,
+  ): LocalizedString;
 };
 
 export const LocaleProviderContext = createContext<

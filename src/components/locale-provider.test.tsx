@@ -14,12 +14,13 @@ import { useAppStore } from '@/stores/use-app-store';
 import LocaleProvider from './locale-provider';
 
 const LocaleHarness = () => {
-  const { locale, setLocale } = useLocale();
+  const { locale, setLocale, t } = useLocale();
   return (
     <div>
       <span data-testid="current-locale">{locale}</span>
+      <span data-testid="nav-label">{t(m.nav_settings)}</span>
       <span data-testid="greeting">
-        {m.home_welcome({ displayName: 'Ada' })}
+        {t(m.home_welcome, { displayName: 'Ada' })}
       </span>
       <button onClick={() => setLocale('zh-CN')} type="button">
         Switch to zh-CN
@@ -54,12 +55,14 @@ describe('LocaleProvider', () => {
     );
 
     expect(screen.getByTestId('current-locale')).toHaveTextContent('en');
+    expect(screen.getByTestId('nav-label')).toHaveTextContent('Settings');
     expect(screen.getByTestId('greeting')).toHaveTextContent('Welcome, Ada');
     expect(document.documentElement.lang).toBe('en');
 
     await user.click(screen.getByRole('button', { name: 'Switch to zh-CN' }));
 
     expect(screen.getByTestId('current-locale')).toHaveTextContent('zh-CN');
+    expect(screen.getByTestId('nav-label')).toHaveTextContent('设置');
     expect(screen.getByTestId('greeting')).toHaveTextContent('欢迎，Ada');
     expect(document.documentElement.lang).toBe('zh-CN');
     expect(window.localStorage.getItem(LOCALE_STORAGE_KEY)).toBe('zh-CN');
@@ -67,6 +70,7 @@ describe('LocaleProvider', () => {
     await user.click(screen.getByRole('button', { name: 'Switch to en' }));
 
     expect(screen.getByTestId('current-locale')).toHaveTextContent('en');
+    expect(screen.getByTestId('nav-label')).toHaveTextContent('Settings');
     expect(screen.getByTestId('greeting')).toHaveTextContent('Welcome, Ada');
     expect(document.documentElement.lang).toBe('en');
   });

@@ -16,13 +16,13 @@ import { isConvexConfigured } from '@/lib/convex';
 import { m } from '@/paraglide/messages';
 
 const ConvexTasksSection = () => {
-  useLocale();
+  const { locale, t } = useLocale();
 
   if (!isConvexConfigured) {
     return (
       <Card>
         <CardHeader>
-          <CardTitle className="text-xl">{m.convex_connect_title()}</CardTitle>
+          <CardTitle className="text-xl">{t(m.convex_connect_title)}</CardTitle>
           <CardDescription>
             <ParaglideMessage
               markup={{
@@ -31,6 +31,7 @@ const ConvexTasksSection = () => {
                 ),
               }}
               message={m.convex_connect_description}
+              options={{ locale }}
             />
           </CardDescription>
         </CardHeader>
@@ -51,13 +52,13 @@ const ConvexTasksSection = () => {
       <AuthLoading>
         <Card>
           <CardHeader>
-            <CardTitle className="text-xl">{m.tasks_title()}</CardTitle>
-            <CardDescription>{m.convex_checking_session()}</CardDescription>
+            <CardTitle className="text-xl">{t(m.tasks_title)}</CardTitle>
+            <CardDescription>{t(m.convex_checking_session)}</CardDescription>
           </CardHeader>
           <CardContent>
             <div className="flex items-center justify-center gap-2 rounded-3xl bg-muted/40 px-4 py-8 text-sm text-muted-foreground">
               <Loader2Icon className="size-4 animate-spin" />
-              <span>{m.convex_connecting()}</span>
+              <span>{t(m.convex_connecting)}</span>
             </div>
           </CardContent>
         </Card>
