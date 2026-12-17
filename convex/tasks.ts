@@ -4,6 +4,8 @@ import { ConvexError, v } from 'convex/values';
 import { mutation, query } from './_generated/server';
 import { TASK_ERROR_CODES, TASK_TEXT_MAX_LENGTH } from './taskErrors';
 
+const MAX_TASKS = 500;
+
 const taskValidator = v.object({
   _creationTime: v.number(),
   _id: v.id('tasks'),
@@ -23,7 +25,7 @@ export const list = query({
       .query('tasks')
       .withIndex('by_user', (q) => q.eq('userId', userId))
       .order('desc')
-      .collect();
+      .take(MAX_TASKS);
   },
   returns: v.array(taskValidator),
 });

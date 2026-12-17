@@ -1,6 +1,7 @@
 .vite/
 .convex/
 .husky/_/
+.tanstack/
 out/
 .agents/
 coverage/

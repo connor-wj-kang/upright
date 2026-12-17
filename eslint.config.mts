@@ -4,21 +4,43 @@ import paraglidePlugin from '@inlang/paraglide-js/eslint';
 import pluginRouter from '@tanstack/eslint-plugin-router';
 import eslintConfigPrettier from 'eslint-config-prettier/flat';
 import { importX } from 'eslint-plugin-import-x';
+import jsxA11y from 'eslint-plugin-jsx-a11y-x';
 import noComments from 'eslint-plugin-no-comments';
 import perfectionist from 'eslint-plugin-perfectionist';
 import preferArrowFunctions from 'eslint-plugin-prefer-arrow-functions';
 import reactHooks from 'eslint-plugin-react-hooks';
 import { reactRefresh } from 'eslint-plugin-react-refresh';
 import tailwindcss from 'eslint-plugin-tailwindcss';
-import { defineConfig, globalIgnores } from 'eslint/config';
+import { type Config, defineConfig, globalIgnores } from 'eslint/config';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
-export default defineConfig([
+const exportDefaultFunctionSyntaxRule = {
+  message:
+    'Use a const arrow function and default export it separately (e.g. const fn = () => ...; export default fn;).',
+  selector: 'ExportDefaultDeclaration > FunctionDeclaration',
+};
+
+const rawHtmlUiControlSyntaxRule = {
+  message:
+    'Use the corresponding shadcn/ui component (Input, Button, Select, Textarea, Label/FieldLabel, Separator, Table, Dialog) instead of raw HTML UI controls.',
+  selector:
+    'JSXOpeningElement[name.type="JSXIdentifier"][name.name=/^(input|button|select|textarea|label|hr|table|dialog)$/]',
+};
+
+const typeScriptFiles = ['**/*.{ts,tsx,mts,cts}'];
+const convexRecommendedConfigs = convexPlugin.configs.recommended as Config[];
+const jsxA11yRecommendedConfig = jsxA11y.configs
+  .recommended as unknown as Config;
+const tailwindcssRecommendedConfig = tailwindcss.configs
+  .recommended as unknown as Config | Config[];
+
+export default defineConfig(
   globalIgnores([
     '.vite/',
     '.convex/',
     '.husky/',
+    '.tanstack/',
     'out/',
     '.agents/',
     'coverage/',
@@ -31,13 +53,29 @@ export default defineConfig([
     'src/components/ui/',
   ]),
   js.configs.recommended,
-  tseslint.configs.recommended,
+  {
+    extends: [tseslint.configs.recommendedTypeChecked],
+    files: typeScriptFiles,
+    languageOptions: {
+      parserOptions: {
+        projectService: true,
+        tsconfigRootDir: import.meta.dirname,
+      },
+    },
+    rules: {
+      '@typescript-eslint/consistent-type-definitions': ['error', 'type'],
+    },
+  },
   reactHooks.configs.flat.recommended,
   reactRefresh.configs.vite(),
   ...pluginRouter.configs['flat/react-recommended'],
-  ...convexPlugin.configs.recommended,
+  ...convexRecommendedConfigs,
   perfectionist.configs['recommended-natural'],
-  tailwindcss.configs.recommended,
+  tailwindcssRecommendedConfig,
+  {
+    ...jsxA11yRecommendedConfig,
+    files: ['src/**/*.{jsx,tsx}'],
+  },
   {
     plugins: {
       'import-x': importX,
@@ -46,7 +84,6 @@ export default defineConfig([
       'prefer-arrow-functions': preferArrowFunctions,
     },
     rules: {
-      '@typescript-eslint/consistent-type-definitions': ['error', 'type'],
       'func-style': ['error', 'expression'],
       'no-comments/disallowComments': [
         'error',
@@ -64,14 +101,7 @@ export default defineConfig([
           ],
         },
       ],
-      'no-restricted-syntax': [
-        'error',
-        {
-          message:
-            'Use a const arrow function and default export it separately (e.g. const fn = () => ...; export default fn;).',
-          selector: 'ExportDefaultDeclaration > FunctionDeclaration',
-        },
-      ],
+      'no-restricted-syntax': ['error', exportDefaultFunctionSyntaxRule],
       'paraglide/no-dynamic-message-access': [
         'error',
         { messageModuleDirectories: ['paraglide'] },
@@ -112,6 +142,17 @@ export default defineConfig([
     },
   },
   {
+    files: ['src/**/*.{jsx,tsx}'],
+    ignores: ['src/components/ui/**'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        exportDefaultFunctionSyntaxRule,
+        rawHtmlUiControlSyntaxRule,
+      ],
+    },
+  },
+  {
     files: ['src/routes/**/*.{ts,tsx}'],
     rules: {
       'import-x/prefer-default-export': 'off',
@@ -125,6 +166,12 @@ export default defineConfig([
     },
   },
   {
+    files: ['**/*.{test,spec}.{ts,tsx}'],
+    rules: {
+      '@typescript-eslint/require-await': 'off',
+    },
+  },
+  {
     files: ['e2e/**/*.{ts,mts}', 'convex/**/*.ts'],
     rules: {
       'no-empty-pattern': 'off',
@@ -132,7 +179,34 @@ export default defineConfig([
     },
   },
   {
-    files: ['src/**/*.{ts,tsx}', 'convex/**/*.ts'],
+    files: ['convex/**/*.ts'],
+    rules: {
+      '@convex-dev/import-wrong-runtime': 'error',
+      '@convex-dev/no-collect-in-query': 'error',
+      '@convex-dev/require-access-control': [
+        'error',
+        {
+          pattern:
+            '^(require|assert|check|ensure|can)([A-Z_]|$)|^has[A-Z_]|^getAuthUserId$',
+        },
+      ],
+      'no-restricted-globals': [
+        'error',
+        {
+          message:
+            'Convex functions run in a DOM-less runtime; do not access window.',
+          name: 'window',
+        },
+        {
+          message:
+            'Convex functions run in a DOM-less runtime; do not access document.',
+          name: 'document',
+        },
+      ],
+    },
+  },
+  {
+    files: ['src/**/*.{ts,tsx}'],
     ignores: ['src/main.ts', 'src/main/**/*.ts'],
     languageOptions: {
       globals: globals.browser,
@@ -141,8 +215,9 @@ export default defineConfig([
   {
     files: [
       '*.{ts,mts}',
-      'e2e/**/*.{ts,mts}',
+      'e2e/**/*.{mjs,ts,mts}',
       'project.inlang/**/*.ts',
+      'scripts/**/*.mjs',
       'src/main.ts',
       'src/main/**/*.ts',
       'src/preload.ts',
@@ -152,4 +227,4 @@ export default defineConfig([
     },
   },
   eslintConfigPrettier,
-]);
+);

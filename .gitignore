@@ -156,3 +156,6 @@ playwright/.cache/
 
 # Paraglide / Inlang
 project.inlang/cache/
+
+# TanStack Router
+.tanstack/
