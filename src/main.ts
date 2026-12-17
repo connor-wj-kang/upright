@@ -3,6 +3,7 @@ import started from 'electron-squirrel-startup';
 import path from 'node:path';
 
 import { registerSettingsIpc } from './main/settings-store';
+import { configureUserDataDir } from './main/user-data';
 
 const createWindow = async () => {
   const mainWindow = new BrowserWindow({
@@ -27,6 +28,9 @@ const createWindow = async () => {
 if (started) {
   app.quit();
 } else {
+  // WHY: Override userData before app.whenReady() so Chromium profiles and electron-store stay isolated per worktree.
+  configureUserDataDir(app);
+
   app
     .whenReady()
     .then(async () => {
