@@ -6,6 +6,7 @@ import {
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 
+import AppErrorBoundary from '@/components/app-error-boundary';
 import ConvexClientProvider from '@/components/convex-client-provider';
 import LocaleProvider from '@/components/locale-provider';
 import ThemeProvider from '@/components/theme-provider';
@@ -34,12 +35,14 @@ if (!rootElement) {
 
 createRoot(rootElement).render(
   <StrictMode>
-    <LocaleProvider>
-      <ThemeProvider>
-        <ConvexClientProvider>
-          <RouterProvider router={router} />
-        </ConvexClientProvider>
-      </ThemeProvider>
-    </LocaleProvider>
+    <AppErrorBoundary>
+      <LocaleProvider>
+        <ThemeProvider>
+          <ConvexClientProvider>
+            <RouterProvider router={router} />
+          </ConvexClientProvider>
+        </ThemeProvider>
+      </LocaleProvider>
+    </AppErrorBoundary>
   </StrictMode>,
 );
