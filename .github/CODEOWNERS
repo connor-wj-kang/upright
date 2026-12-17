@@ -1,0 +1,26 @@
+# GitHub governance & CI/CD workflows
+/.github/ @connor-wj-kang
+
+# AI agent instructions, skills & MCP configuration
+/AGENTS.md @connor-wj-kang
+/CLAUDE.md @connor-wj-kang
+/.agents/ @connor-wj-kang
+/.mcp.json @connor-wj-kang
+
+# Dependencies, packaging & static guardrails
+/package.json @connor-wj-kang
+/package-lock.json @connor-wj-kang
+/eslint.config.mts @connor-wj-kang
+/.dependency-cruiser.mts @connor-wj-kang
+/knip.config.ts @connor-wj-kang
+/forge.config.mts @connor-wj-kang
+
+# Security, IPC boundary & Convex schema/auth
+/convex/schema.ts @connor-wj-kang
+/convex/auth.ts @connor-wj-kang
+/convex/auth.config.ts @connor-wj-kang
+/src/preload.ts @connor-wj-kang
+/src/shared/ipc.ts @connor-wj-kang
+
+# shadcn/ui managed primitives (CLI-owned)
+/src/components/ui/ @connor-wj-kang
