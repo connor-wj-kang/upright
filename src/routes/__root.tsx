@@ -6,7 +6,6 @@ import LanguageToggle from '@/components/language-toggle';
 import ModeToggle from '@/components/mode-toggle';
 import { buttonVariants } from '@/components/ui/button';
 import { useLocale } from '@/hooks/use-locale';
-import { cn } from '@/lib/utils';
 import { m } from '@/paraglide/messages';
 import { useAppStore } from '@/stores/use-app-store';
 
@@ -25,14 +24,10 @@ const RootLayout = () => {
               <Link
                 activeOptions={{ exact: true }}
                 activeProps={{
-                  className: cn(
-                    buttonVariants({ size: 'sm', variant: 'default' }),
-                  ),
+                  className: buttonVariants({ size: 'sm', variant: 'default' }),
                 }}
                 inactiveProps={{
-                  className: cn(
-                    buttonVariants({ size: 'sm', variant: 'ghost' }),
-                  ),
+                  className: buttonVariants({ size: 'sm', variant: 'ghost' }),
                 }}
                 to="/"
               >
@@ -41,14 +36,10 @@ const RootLayout = () => {
               </Link>
               <Link
                 activeProps={{
-                  className: cn(
-                    buttonVariants({ size: 'sm', variant: 'default' }),
-                  ),
+                  className: buttonVariants({ size: 'sm', variant: 'default' }),
                 }}
                 inactiveProps={{
-                  className: cn(
-                    buttonVariants({ size: 'sm', variant: 'ghost' }),
-                  ),
+                  className: buttonVariants({ size: 'sm', variant: 'ghost' }),
                 }}
                 to="/settings"
               >

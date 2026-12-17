@@ -14,7 +14,6 @@ import {
 } from '@/components/ui/card';
 import { useLocale } from '@/hooks/use-locale';
 import { getThemeLabel } from '@/lib/i18n-labels';
-import { cn } from '@/lib/utils';
 import { m } from '@/paraglide/messages';
 import { useAppStore } from '@/stores/use-app-store';
 
@@ -85,7 +84,7 @@ const HomePage = () => {
 
         <CardFooter className="border-t border-border">
           <Link
-            className={cn(buttonVariants({ size: 'sm', variant: 'secondary' }))}
+            className={buttonVariants({ size: 'sm', variant: 'secondary' })}
             to="/settings"
           >
             <SettingsIcon data-icon="inline-start" />

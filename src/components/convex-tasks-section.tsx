@@ -1,6 +1,6 @@
 import { ParaglideMessage } from '@inlang/paraglide-js-react';
 import { Authenticated, AuthLoading, Unauthenticated } from 'convex/react';
-import { Loader2Icon, TerminalIcon } from 'lucide-react';
+import { TerminalIcon } from 'lucide-react';
 
 import AuthCard from '@/components/auth-card';
 import TasksCard from '@/components/tasks-card';
@@ -11,6 +11,7 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
+import { Spinner } from '@/components/ui/spinner';
 import { useLocale } from '@/hooks/use-locale';
 import { isConvexConfigured } from '@/lib/convex';
 import { m } from '@/paraglide/messages';
@@ -57,7 +58,7 @@ const ConvexTasksSection = () => {
           </CardHeader>
           <CardContent>
             <div className="flex items-center justify-center gap-2 rounded-3xl bg-muted/40 px-4 py-8 text-sm text-muted-foreground">
-              <Loader2Icon className="size-4 animate-spin" />
+              <Spinner />
               <span>{t(m.convex_connecting)}</span>
             </div>
           </CardContent>

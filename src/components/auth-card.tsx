@@ -4,9 +4,11 @@ import {
   useSignUpWithUsernamePassword,
 } from '@convex-dev/auth/methods/username-password/react';
 import { api } from '@convex/_generated/api';
-import { AlertCircleIcon, Loader2Icon } from 'lucide-react';
-import { type FormEvent, useState } from 'react';
+import { revalidateLogic, useForm } from '@tanstack/react-form';
+import { AlertCircleIcon } from 'lucide-react';
+import { useState } from 'react';
 
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import {
   Card,
@@ -16,16 +18,26 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
+import {
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+} from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { Spinner } from '@/components/ui/spinner';
 import { useLocale } from '@/hooks/use-locale';
 import {
-  formatSignInError,
-  formatSignUpError,
+  formatAuthValidationError,
+  resolveSignInError,
+  resolveSignUpError,
   type SignInUserError,
   type SignUpUserError,
 } from '@/lib/auth-errors';
+import { localizeFieldErrors } from '@/lib/i18n-labels';
 import { m } from '@/paraglide/messages';
+import { type AuthFormValues, signInSchema, signUpSchema } from '@/shared/auth';
 
 type AuthErrorState =
   | { error: SignInUserError; mode: 'signIn' }
@@ -42,40 +54,82 @@ const AuthCard = () => {
     api.auth,
   );
   const [mode, setMode] = useState<AuthMode>('signIn');
-  const [username, setUsername] = useState('');
-  const [password, setPassword] = useState('');
   const [authError, setAuthError] = useState<AuthErrorState | null>(null);
 
-  const pending = signingIn || signingUp;
   const isSignUp = mode === 'signUp';
-  const error = authError
+  const pending = signingIn || signingUp;
+
+  const resolvedError = authError
     ? authError.mode === 'signUp'
-      ? formatSignUpError(authError.error, locale)
-      : formatSignInError(authError.error, locale)
+      ? resolveSignUpError(authError.error, locale)
+      : resolveSignInError(authError.error, locale)
     : null;
 
+  const formatFieldError = (message: string) =>
+    formatAuthValidationError(message, locale);
+
+  const form = useForm({
+    defaultValues: {
+      password: '',
+      username: '',
+    } satisfies AuthFormValues,
+    onSubmit: async ({ value }) => {
+      setAuthError(null);
+      if (isSignUp) {
+        const result = await signUp(value);
+        if (result.status === 'error') {
+          if (result.userError.error === 'OTHER_ERROR') {
+            console.error('Sign-up failed:', result.userError.cause);
+          }
+          setAuthError({ error: result.userError, mode: 'signUp' });
+        }
+        return;
+      }
+
+      const result = await signIn(value);
+      if (result.status === 'error') {
+        if (result.userError.error === 'OTHER_ERROR') {
+          console.error('Sign-in failed:', result.userError.cause);
+        }
+        setAuthError({ error: result.userError, mode: 'signIn' });
+      }
+    },
+    validationLogic: revalidateLogic(),
+    validators: {
+      onDynamic: isSignUp ? signUpSchema : signInSchema,
+    },
+  });
+
   const handleToggleMode = () => {
+    const nextUsername = form.getFieldValue('username');
     setMode((current) => (current === 'signIn' ? 'signUp' : 'signIn'));
-    setPassword('');
     setAuthError(null);
+    form.reset(
+      {
+        password: '',
+        username: nextUsername,
+      },
+      { keepDefaultValues: true },
+    );
   };
 
-  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setAuthError(null);
-
+  const getSubmitLabel = (busy: boolean) => {
     if (isSignUp) {
-      const result = await signUp({ password, username });
-      if (result.status === 'error') {
-        setAuthError({ error: result.userError, mode: 'signUp' });
-      }
-      return;
+      return busy ? t(m.auth_creating_account) : t(m.auth_create_account);
     }
+    return busy ? t(m.auth_signing_in) : t(m.auth_sign_in);
+  };
 
-    const result = await signIn({ password, username });
-    if (result.status === 'error') {
-      setAuthError({ error: result.userError, mode: 'signIn' });
-    }
+  const getDescribedBy = (
+    fieldErrorId: string,
+    hasFieldErrors: boolean,
+    hasServerError: boolean,
+  ): string | undefined => {
+    const ids = [
+      hasFieldErrors ? fieldErrorId : null,
+      hasServerError ? 'auth-form-error' : null,
+    ].filter(Boolean);
+    return ids.length > 0 ? ids.join(' ') : undefined;
   };
 
   return (
@@ -92,106 +146,166 @@ const AuthCard = () => {
       </CardHeader>
 
       <CardContent>
-        <form
-          className="flex flex-col gap-4"
-          onSubmit={(event) => void handleSubmit(event)}
-        >
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="username">{t(m.auth_username_label)}</Label>
-            <Input
-              aria-invalid={error !== null}
-              autoComplete="username"
-              disabled={pending}
-              id="username"
-              name="username"
-              onChange={(event) => {
-                setAuthError(null);
-                setUsername(event.target.value);
-              }}
-              placeholder={t(m.auth_username_placeholder)}
-              required
-              type="text"
-              value={username}
-            />
-          </div>
+        <form.Subscribe selector={(state) => state.isSubmitting}>
+          {(isSubmitting) => {
+            const busy = pending || isSubmitting;
+            return (
+              <form
+                className="flex flex-col gap-4"
+                noValidate
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  void form.handleSubmit();
+                }}
+              >
+                <FieldGroup className="gap-4">
+                  <form.Field name="username">
+                    {(field) => {
+                      const hasFieldErrors =
+                        field.state.meta.isTouched && !field.state.meta.isValid;
+                      const hasServerError =
+                        resolvedError?.field === 'username';
+                      const isInvalid = hasFieldErrors || hasServerError;
+                      const errorId = `${field.name}-error`;
+                      return (
+                        <Field data-disabled={busy} data-invalid={isInvalid}>
+                          <FieldLabel htmlFor={field.name}>
+                            {t(m.auth_username_label)}
+                          </FieldLabel>
+                          <Input
+                            aria-describedby={getDescribedBy(
+                              errorId,
+                              hasFieldErrors,
+                              hasServerError,
+                            )}
+                            aria-invalid={isInvalid}
+                            autoComplete="username"
+                            disabled={busy}
+                            id={field.name}
+                            name={field.name}
+                            onBlur={field.handleBlur}
+                            onChange={(event) => {
+                              setAuthError(null);
+                              field.handleChange(event.target.value);
+                            }}
+                            placeholder={t(m.auth_username_placeholder)}
+                            type="text"
+                            value={field.state.value}
+                          />
+                          {hasFieldErrors ? (
+                            <FieldError
+                              errors={localizeFieldErrors(
+                                field.state.meta.errors,
+                                formatFieldError,
+                              )}
+                              id={errorId}
+                            />
+                          ) : null}
+                        </Field>
+                      );
+                    }}
+                  </form.Field>
 
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="password">{t(m.auth_password_label)}</Label>
-            <Input
-              aria-invalid={error !== null}
-              autoComplete={isSignUp ? 'new-password' : 'current-password'}
-              disabled={pending}
-              id="password"
-              minLength={isSignUp ? DEFAULT_MIN_PASSWORD_LENGTH : undefined}
-              name="password"
-              onChange={(event) => {
-                setAuthError(null);
-                setPassword(event.target.value);
-              }}
-              placeholder={
-                isSignUp
-                  ? t(m.auth_password_min_placeholder, {
-                      minLength: DEFAULT_MIN_PASSWORD_LENGTH,
-                    })
-                  : t(m.auth_password_enter_placeholder)
-              }
-              required
-              type="password"
-              value={password}
-            />
-            {isSignUp ? (
-              <p className="text-xs text-muted-foreground">
-                {t(m.auth_password_hint, {
-                  minLength: DEFAULT_MIN_PASSWORD_LENGTH,
-                })}
-              </p>
-            ) : null}
-          </div>
+                  <form.Field name="password">
+                    {(field) => {
+                      const hasFieldErrors =
+                        field.state.meta.isTouched && !field.state.meta.isValid;
+                      const hasServerError =
+                        resolvedError?.field === 'password';
+                      const isInvalid = hasFieldErrors || hasServerError;
+                      const errorId = `${field.name}-error`;
+                      return (
+                        <Field data-disabled={busy} data-invalid={isInvalid}>
+                          <FieldLabel htmlFor={field.name}>
+                            {t(m.auth_password_label)}
+                          </FieldLabel>
+                          <Input
+                            aria-describedby={getDescribedBy(
+                              errorId,
+                              hasFieldErrors,
+                              hasServerError,
+                            )}
+                            aria-invalid={isInvalid}
+                            autoComplete={
+                              isSignUp ? 'new-password' : 'current-password'
+                            }
+                            disabled={busy}
+                            id={field.name}
+                            name={field.name}
+                            onBlur={field.handleBlur}
+                            onChange={(event) => {
+                              setAuthError(null);
+                              field.handleChange(event.target.value);
+                            }}
+                            placeholder={
+                              isSignUp
+                                ? t(m.auth_password_min_placeholder, {
+                                    minLength: DEFAULT_MIN_PASSWORD_LENGTH,
+                                  })
+                                : t(m.auth_password_enter_placeholder)
+                            }
+                            type="password"
+                            value={field.state.value}
+                          />
+                          {hasFieldErrors ? (
+                            <FieldError
+                              errors={localizeFieldErrors(
+                                field.state.meta.errors,
+                                formatFieldError,
+                              )}
+                              id={errorId}
+                            />
+                          ) : isSignUp ? (
+                            <FieldDescription className="text-xs">
+                              {t(m.auth_password_hint, {
+                                minLength: DEFAULT_MIN_PASSWORD_LENGTH,
+                              })}
+                            </FieldDescription>
+                          ) : null}
+                        </Field>
+                      );
+                    }}
+                  </form.Field>
+                </FieldGroup>
 
-          {error ? (
-            <div
-              className="flex items-start gap-2 rounded-2xl border border-destructive/20 bg-destructive/10 px-3.5 py-2.5 text-sm text-destructive"
-              role="alert"
-            >
-              <AlertCircleIcon className="mt-0.5 size-4 shrink-0" />
-              <span>{error}</span>
-            </div>
-          ) : null}
+                {resolvedError ? (
+                  <Alert id="auth-form-error" variant="destructive">
+                    <AlertCircleIcon />
+                    <AlertDescription>{resolvedError.message}</AlertDescription>
+                  </Alert>
+                ) : null}
 
-          <div className="pt-1">
-            <Button className="w-full" disabled={pending} type="submit">
-              {pending ? (
-                <Loader2Icon
-                  className="animate-spin"
-                  data-icon="inline-start"
-                />
-              ) : null}
-              {isSignUp
-                ? pending
-                  ? t(m.auth_creating_account)
-                  : t(m.auth_create_account)
-                : pending
-                  ? t(m.auth_signing_in)
-                  : t(m.auth_sign_in)}
-            </Button>
-          </div>
-        </form>
+                <div className="pt-1">
+                  <Button className="w-full" disabled={busy} type="submit">
+                    {busy ? <Spinner data-icon="inline-start" /> : null}
+                    {getSubmitLabel(busy)}
+                  </Button>
+                </div>
+              </form>
+            );
+          }}
+        </form.Subscribe>
       </CardContent>
 
       <CardFooter className="justify-between border-t border-border">
         <span className="text-xs text-muted-foreground">
           {isSignUp ? t(m.auth_already_have_account) : t(m.auth_new_to_upright)}
         </span>
-        <Button
-          className="px-0"
-          disabled={pending}
-          onClick={handleToggleMode}
-          size="sm"
-          type="button"
-          variant="link"
-        >
-          {isSignUp ? t(m.auth_sign_in_instead) : t(m.auth_create_account)}
-        </Button>
+        <form.Subscribe selector={(state) => state.isSubmitting}>
+          {(isSubmitting) => (
+            <Button
+              className="px-0"
+              disabled={pending || isSubmitting}
+              onClick={handleToggleMode}
+              size="sm"
+              type="button"
+              variant="link"
+            >
+              {isSignUp ? t(m.auth_sign_in_instead) : t(m.auth_create_account)}
+            </Button>
+          )}
+        </form.Subscribe>
       </CardFooter>
     </Card>
   );

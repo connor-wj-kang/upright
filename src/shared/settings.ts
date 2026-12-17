@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
-export const SUPPORTED_LOCALES = ['en', 'zh-CN'] as const;
+const SUPPORTED_LOCALES = ['en', 'zh-CN'] as const;
+export const SUPPORTED_THEMES = ['system', 'light', 'dark'] as const;
 
 export const DISPLAY_NAME_MAX_LENGTH = 50;
 
@@ -10,7 +11,7 @@ export const SETTINGS_VALIDATION_ERRORS = {
 } as const;
 
 export const localeSchema = z.enum(SUPPORTED_LOCALES);
-export const themeSchema = z.enum(['system', 'light', 'dark']);
+export const themeSchema = z.enum(SUPPORTED_THEMES);
 
 export const settingsSchema = z.object({
   displayName: z

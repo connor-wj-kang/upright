@@ -1,13 +1,23 @@
 import { create } from 'zustand';
 
-import { getStoredLocale, syncParaglideLocale } from '@/hooks/use-locale';
-import { getStoredTheme, THEME_STORAGE_KEY } from '@/hooks/use-theme';
+import {
+  baseLocale,
+  getLocale,
+  type Locale,
+  localStorageKey,
+  setLocale as setParaglideLocale,
+} from '@/paraglide/runtime';
 import {
   type AppLocale,
   type AppSettings,
   defaultSettings,
+  localeSchema,
   type Theme,
+  themeSchema,
 } from '@/shared/settings';
+
+export const LOCALE_STORAGE_KEY = localStorageKey;
+export const THEME_STORAGE_KEY = 'upright-theme';
 
 type AppState = {
   count: number;
@@ -21,74 +31,213 @@ type AppState = {
   settingsLoaded: boolean;
 };
 
-export const useAppStore = create<AppState>()((set, get) => ({
-  count: 0,
-  increment: () => set((state) => ({ count: state.count + 1 })),
-  loadSettings: async () => {
-    if (get().settingsLoaded) {
-      return get().settings;
+const getStoredLocale = (defaultLocale: AppLocale = baseLocale): AppLocale => {
+  try {
+    const parsed = localeSchema.safeParse(
+      window.localStorage.getItem(LOCALE_STORAGE_KEY),
+    );
+    return parsed.success ? parsed.data : defaultLocale;
+  } catch {
+    return defaultLocale;
+  }
+};
+
+const getStoredTheme = (defaultTheme: Theme = defaultSettings.theme): Theme => {
+  try {
+    const parsed = themeSchema.safeParse(
+      window.localStorage.getItem(THEME_STORAGE_KEY),
+    );
+    return parsed.success ? parsed.data : defaultTheme;
+  } catch {
+    return defaultTheme;
+  }
+};
+
+export const syncParaglideLocale = (locale: Locale): void => {
+  if (getLocale() !== locale) {
+    void setParaglideLocale(locale, { reload: false });
+  }
+};
+
+const persistThemeToStorage = (theme: Theme): void => {
+  try {
+    if (window.localStorage.getItem(THEME_STORAGE_KEY) !== theme) {
+      window.localStorage.setItem(THEME_STORAGE_KEY, theme);
     }
-    const loaded = window.electronAPI
-      ? await window.electronAPI.getSettings()
-      : {
+  } catch {
+    // WHY: Ignore storage write errors in restricted environments.
+  }
+};
+
+const syncBrowserStorage = (settings: AppSettings): void => {
+  syncParaglideLocale(settings.locale);
+  persistThemeToStorage(settings.theme);
+};
+
+const getInitialSettings = (): AppSettings => ({
+  ...defaultSettings,
+  locale: getStoredLocale(defaultSettings.locale),
+  theme: getStoredTheme(defaultSettings.theme),
+});
+
+type PendingPatch = {
+  id: number;
+  patch: Partial<AppSettings>;
+};
+
+export const useAppStore = create<AppState>()((set, get) => {
+  let committedLoaded = false;
+  let committedSettings: AppSettings | null = null;
+  let inFlightWrites = 0;
+  let loadRawSettingsPromise: null | Promise<AppSettings> = null;
+  let nextPatchId = 0;
+  const pendingPatches: PendingPatch[] = [];
+  let writeTail: null | Promise<void> = null;
+
+  const applyPendingPatches = (base: AppSettings): AppSettings =>
+    pendingPatches.reduce((acc, entry) => ({ ...acc, ...entry.patch }), base);
+
+  const removePendingPatch = (id: number): void => {
+    const index = pendingPatches.findIndex((entry) => entry.id === id);
+    if (index !== -1) {
+      pendingPatches.splice(index, 1);
+    }
+  };
+
+  const beginWrite = (): void => {
+    if (inFlightWrites === 0) {
+      committedSettings = get().settings;
+      committedLoaded = get().settingsLoaded;
+    }
+    inFlightWrites += 1;
+  };
+
+  const finishWrite = (): void => {
+    inFlightWrites -= 1;
+    if (inFlightWrites === 0) {
+      committedSettings = null;
+      committedLoaded = false;
+    }
+  };
+
+  const enqueueWrite = <T>(task: () => Promise<T>): Promise<T> => {
+    const run = (writeTail ? writeTail.then(task, task) : task()).finally(
+      finishWrite,
+    );
+    const tail = run.then(
+      () => undefined,
+      () => undefined,
+    );
+    writeTail = tail;
+    void tail.finally(() => {
+      if (writeTail === tail) {
+        writeTail = null;
+      }
+    });
+    return run;
+  };
+
+  const loadRawSettings = async (): Promise<AppSettings> => {
+    if (!loadRawSettingsPromise) {
+      loadRawSettingsPromise = (async () => {
+        if (window.electronAPI) {
+          return await window.electronAPI.getSettings();
+        }
+        return {
           ...get().settings,
           locale: getStoredLocale(get().settings.locale),
-          theme: getStoredTheme(THEME_STORAGE_KEY, get().settings.theme),
+          theme: getStoredTheme(get().settings.theme),
         };
-    syncParaglideLocale(loaded.locale);
-    set({ settings: loaded, settingsLoaded: true });
-    return loaded;
-  },
-  resetCount: () => set({ count: 0 }),
-  saveSettings: async (nextSettings) => {
-    const saved = window.electronAPI
-      ? await window.electronAPI.saveSettings(nextSettings)
-      : nextSettings;
-    syncParaglideLocale(saved.locale);
-    set({ settings: saved, settingsLoaded: true });
-    return saved;
-  },
-  setLocale: async (locale) => {
-    const baseSettings = get().settingsLoaded
-      ? get().settings
-      : await get().loadSettings();
-    const nextSettings: AppSettings = {
-      ...baseSettings,
-      locale,
-    };
-    syncParaglideLocale(locale);
-    set({ settings: nextSettings, settingsLoaded: true });
-    const saved = window.electronAPI
-      ? await window.electronAPI.saveSettings(nextSettings)
-      : nextSettings;
-    set((state) => {
-      if (state.settings === nextSettings) {
-        syncParaglideLocale(saved.locale);
-        return { settings: saved, settingsLoaded: true };
+      })().finally(() => {
+        loadRawSettingsPromise = null;
+      });
+    }
+    return await loadRawSettingsPromise;
+  };
+
+  const patchSettings = (patch: Partial<AppSettings>): Promise<AppSettings> => {
+    beginWrite();
+
+    const patchId = ++nextPatchId;
+    pendingPatches.push({ id: patchId, patch });
+
+    const optimistic = applyPendingPatches(committedSettings ?? get().settings);
+    syncBrowserStorage(optimistic);
+    set({ settings: optimistic });
+
+    return enqueueWrite(async () => {
+      try {
+        if (!committedLoaded) {
+          committedSettings = await loadRawSettings();
+          committedLoaded = true;
+        }
+        const base = committedSettings ?? get().settings;
+        const nextSettings: AppSettings = { ...base, ...patch };
+        const saved = window.electronAPI
+          ? await window.electronAPI.saveSettings(nextSettings)
+          : nextSettings;
+
+        committedSettings = saved;
+        removePendingPatch(patchId);
+        const displayed = applyPendingPatches(saved);
+        syncBrowserStorage(displayed);
+        set({ settings: displayed, settingsLoaded: true });
+        return saved;
+      } catch (error) {
+        removePendingPatch(patchId);
+        const base = committedSettings ?? get().settings;
+        const displayed = applyPendingPatches(base);
+        syncBrowserStorage(displayed);
+        set({ settings: displayed, settingsLoaded: committedLoaded });
+        throw error;
       }
-      return state;
     });
-    return saved;
-  },
-  setTheme: async (theme) => {
-    const baseSettings = get().settingsLoaded
-      ? get().settings
-      : await get().loadSettings();
-    const nextSettings: AppSettings = {
-      ...baseSettings,
-      theme,
-    };
-    set({ settings: nextSettings, settingsLoaded: true });
-    const saved = window.electronAPI
-      ? await window.electronAPI.saveSettings(nextSettings)
-      : nextSettings;
-    set((state) =>
-      state.settings === nextSettings
-        ? { settings: saved, settingsLoaded: true }
-        : state,
-    );
-    return saved;
-  },
-  settings: defaultSettings,
-  settingsLoaded: false,
-}));
+  };
+
+  return {
+    count: 0,
+    increment: () => set((state) => ({ count: state.count + 1 })),
+    loadSettings: async () => {
+      if (get().settingsLoaded) {
+        return get().settings;
+      }
+      const loaded = await loadRawSettings();
+      if (inFlightWrites > 0) {
+        if (!committedLoaded) {
+          committedSettings = loaded;
+          committedLoaded = true;
+        }
+        const merged = applyPendingPatches(committedSettings ?? loaded);
+        syncBrowserStorage(merged);
+        set({ settings: merged, settingsLoaded: true });
+        return merged;
+      }
+      if (get().settingsLoaded) {
+        return get().settings;
+      }
+      syncBrowserStorage(loaded);
+      set({ settings: loaded, settingsLoaded: true });
+      return loaded;
+    },
+    resetCount: () => set({ count: 0 }),
+    saveSettings: (nextSettings) => {
+      beginWrite();
+
+      return enqueueWrite(async () => {
+        const saved = window.electronAPI
+          ? await window.electronAPI.saveSettings(nextSettings)
+          : nextSettings;
+        committedSettings = saved;
+        committedLoaded = true;
+        const displayed = applyPendingPatches(saved);
+        syncBrowserStorage(displayed);
+        set({ settings: displayed, settingsLoaded: true });
+        return saved;
+      });
+    },
+    setLocale: (locale) => patchSettings({ locale }),
+    setTheme: (theme) => patchSettings({ theme }),
+    settings: getInitialSettings(),
+    settingsLoaded: false,
+  };
+});

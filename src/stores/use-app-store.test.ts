@@ -1,11 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { LOCALE_STORAGE_KEY, syncParaglideLocale } from '@/hooks/use-locale';
-import { THEME_STORAGE_KEY } from '@/hooks/use-theme';
 import { getLocale } from '@/paraglide/runtime';
 import { type AppSettings, defaultSettings } from '@/shared/settings';
 
-import { useAppStore } from './use-app-store';
+import {
+  LOCALE_STORAGE_KEY,
+  syncParaglideLocale,
+  THEME_STORAGE_KEY,
+  useAppStore,
+} from './use-app-store';
 
 describe('useAppStore', () => {
   beforeEach(() => {
@@ -90,6 +93,215 @@ describe('useAppStore', () => {
     expect(saveSettings).toHaveBeenCalledWith({
       ...defaultSettings,
       locale: 'zh-CN',
+    });
+  });
+
+  it('deduplicates concurrent loadSettings calls and syncs theme storage on save', async () => {
+    const getSettings = vi.fn(async () => ({
+      ...defaultSettings,
+      theme: 'dark' as const,
+    }));
+    const saveSettings = vi.fn(async (next: AppSettings) => next);
+    window.electronAPI = { getSettings, saveSettings };
+
+    const [first, second] = await Promise.all([
+      useAppStore.getState().loadSettings(),
+      useAppStore.getState().loadSettings(),
+    ]);
+
+    expect(first).toEqual(second);
+    expect(getSettings).toHaveBeenCalledTimes(1);
+    expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe('dark');
+
+    await useAppStore.getState().saveSettings({
+      ...defaultSettings,
+      theme: 'light',
+    });
+    expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe('light');
+  });
+
+  it('merges concurrent patches before settings finish loading without clobbering', async () => {
+    let resolveLoad!: (value: AppSettings) => void;
+    const getSettings = vi.fn(
+      () =>
+        new Promise<AppSettings>((resolve) => {
+          resolveLoad = resolve;
+        }),
+    );
+    const saveSettings = vi.fn(async (next: AppSettings) => next);
+    window.electronAPI = { getSettings, saveSettings };
+
+    const themePromise = useAppStore.getState().setTheme('dark');
+    const localePromise = useAppStore.getState().setLocale('zh-CN');
+
+    resolveLoad({
+      displayName: 'Connor',
+      locale: 'en',
+      notificationsEnabled: false,
+      theme: 'light',
+    });
+
+    await Promise.all([themePromise, localePromise]);
+
+    const expected: AppSettings = {
+      displayName: 'Connor',
+      locale: 'zh-CN',
+      notificationsEnabled: false,
+      theme: 'dark',
+    };
+    expect(getSettings).toHaveBeenCalledTimes(1);
+    expect(useAppStore.getState().settings).toEqual(expected);
+    expect(saveSettings).toHaveBeenLastCalledWith(expected);
+  });
+
+  it('rolls back optimistic patch when electronAPI.saveSettings rejects', async () => {
+    useAppStore.setState({
+      settings: {
+        ...defaultSettings,
+        theme: 'light',
+      },
+      settingsLoaded: true,
+    });
+    window.localStorage.setItem(THEME_STORAGE_KEY, 'light');
+    window.electronAPI = {
+      getSettings: vi.fn(async () => defaultSettings),
+      saveSettings: vi.fn(async () => {
+        throw new Error('disk full');
+      }),
+    };
+
+    await expect(useAppStore.getState().setTheme('dark')).rejects.toThrow(
+      'disk full',
+    );
+    expect(useAppStore.getState().settings.theme).toBe('light');
+    expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe('light');
+  });
+
+  it('rolls back all concurrent patches to the last committed state when both saves fail', async () => {
+    const initial: AppSettings = {
+      ...defaultSettings,
+      locale: 'en',
+      theme: 'light',
+    };
+    useAppStore.setState({
+      settings: initial,
+      settingsLoaded: true,
+    });
+    window.localStorage.setItem(THEME_STORAGE_KEY, 'light');
+    window.localStorage.setItem(LOCALE_STORAGE_KEY, 'en');
+
+    window.electronAPI = {
+      getSettings: vi.fn(async () => initial),
+      saveSettings: vi.fn(async () => {
+        throw new Error('disk full');
+      }),
+    };
+
+    const [themeResult, localeResult] = await Promise.allSettled([
+      useAppStore.getState().setTheme('dark'),
+      useAppStore.getState().setLocale('zh-CN'),
+    ]);
+
+    expect(themeResult.status).toBe('rejected');
+    expect(localeResult.status).toBe('rejected');
+    expect(useAppStore.getState().settings).toEqual(initial);
+    expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe('light');
+    expect(window.localStorage.getItem(LOCALE_STORAGE_KEY)).toBe('en');
+  });
+
+  it('rolls back only the failed patch when a queued concurrent patch succeeds', async () => {
+    const initial: AppSettings = {
+      ...defaultSettings,
+      locale: 'en',
+      theme: 'light',
+    };
+    useAppStore.setState({
+      settings: initial,
+      settingsLoaded: true,
+    });
+
+    const saveSettings = vi
+      .fn<(next: AppSettings) => Promise<AppSettings>>()
+      .mockRejectedValueOnce(new Error('transient error'))
+      .mockImplementationOnce(async (next) => next);
+    window.electronAPI = {
+      getSettings: vi.fn(async () => initial),
+      saveSettings,
+    };
+
+    const [themeResult, localeResult] = await Promise.allSettled([
+      useAppStore.getState().setTheme('dark'),
+      useAppStore.getState().setLocale('zh-CN'),
+    ]);
+
+    expect(themeResult.status).toBe('rejected');
+    expect(localeResult.status).toBe('fulfilled');
+    expect(useAppStore.getState().settings).toEqual({
+      ...initial,
+      locale: 'zh-CN',
+      theme: 'light',
+    });
+    expect(saveSettings).toHaveBeenLastCalledWith({
+      ...initial,
+      locale: 'zh-CN',
+      theme: 'light',
+    });
+  });
+
+  it('serializes overlapping saveSettings and patchSettings IPC writes in FIFO order', async () => {
+    useAppStore.setState({
+      settings: {
+        ...defaultSettings,
+        theme: 'light',
+      },
+      settingsLoaded: true,
+    });
+
+    const persistedLog: AppSettings[] = [];
+    let releaseFirstSave!: () => void;
+    const firstSaveGate = new Promise<void>((resolve) => {
+      releaseFirstSave = resolve;
+    });
+
+    const saveSettings = vi.fn(async (next: AppSettings) => {
+      if (persistedLog.length === 0) {
+        await firstSaveGate;
+      }
+      persistedLog.push(next);
+      return next;
+    });
+    window.electronAPI = {
+      getSettings: vi.fn(async () => defaultSettings),
+      saveSettings,
+    };
+
+    const firstSave = useAppStore.getState().saveSettings({
+      ...defaultSettings,
+      displayName: 'Connor',
+      theme: 'light',
+    });
+    const secondPatch = useAppStore.getState().setTheme('dark');
+
+    expect(saveSettings).toHaveBeenCalledTimes(1);
+    releaseFirstSave();
+    await Promise.all([firstSave, secondPatch]);
+
+    expect(persistedLog).toEqual([
+      {
+        ...defaultSettings,
+        displayName: 'Connor',
+        theme: 'light',
+      },
+      {
+        ...defaultSettings,
+        displayName: 'Connor',
+        theme: 'dark',
+      },
+    ]);
+    expect(useAppStore.getState().settings).toEqual({
+      ...defaultSettings,
+      displayName: 'Connor',
+      theme: 'dark',
     });
   });
 });

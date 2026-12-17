@@ -2,6 +2,7 @@ import { getAuthUserId } from '@convex-dev/auth/server';
 import { ConvexError, v } from 'convex/values';
 
 import { mutation, query } from './_generated/server';
+import { TASK_ERROR_CODES, TASK_TEXT_MAX_LENGTH } from './taskErrors';
 
 const taskValidator = v.object({
   _creationTime: v.number(),
@@ -34,15 +35,15 @@ export const create = mutation({
   handler: async (ctx, args) => {
     const userId = await getAuthUserId(ctx);
     if (userId === null) {
-      throw new ConvexError('Sign in to create tasks.');
+      throw new ConvexError(TASK_ERROR_CODES.unauthenticatedCreate);
     }
 
     const text = args.text.trim();
     if (text.length === 0) {
-      throw new ConvexError('Task title cannot be empty.');
+      throw new ConvexError(TASK_ERROR_CODES.textEmpty);
     }
-    if (text.length > 200) {
-      throw new ConvexError('Task title must be at most 200 characters.');
+    if (text.length > TASK_TEXT_MAX_LENGTH) {
+      throw new ConvexError(TASK_ERROR_CODES.textTooLong);
     }
 
     return await ctx.db.insert('tasks', {
@@ -61,12 +62,12 @@ export const toggle = mutation({
   handler: async (ctx, args) => {
     const userId = await getAuthUserId(ctx);
     if (userId === null) {
-      throw new ConvexError('Sign in to update tasks.');
+      throw new ConvexError(TASK_ERROR_CODES.unauthenticatedUpdate);
     }
 
     const task = await ctx.db.get('tasks', args.id);
     if (task === null || task.userId !== userId) {
-      throw new ConvexError('Task not found.');
+      throw new ConvexError(TASK_ERROR_CODES.notFound);
     }
 
     await ctx.db.patch('tasks', args.id, {
@@ -84,12 +85,12 @@ export const remove = mutation({
   handler: async (ctx, args) => {
     const userId = await getAuthUserId(ctx);
     if (userId === null) {
-      throw new ConvexError('Sign in to delete tasks.');
+      throw new ConvexError(TASK_ERROR_CODES.unauthenticatedDelete);
     }
 
     const task = await ctx.db.get('tasks', args.id);
     if (task === null || task.userId !== userId) {
-      throw new ConvexError('Task not found.');
+      throw new ConvexError(TASK_ERROR_CODES.notFound);
     }
 
     await ctx.db.delete('tasks', args.id);

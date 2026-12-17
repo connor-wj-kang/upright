@@ -56,7 +56,6 @@ export const test = base.extend<ElectronFixtures>({
   electronApp: async ({ launchElectron, userDataDir }, use) => {
     const app = await launchElectron(userDataDir);
     await use(app);
-    await app.close();
   },
   launchElectron: async ({}, use) => {
     const launched: ElectronApplication[] = [];

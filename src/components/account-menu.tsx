@@ -32,6 +32,8 @@ const SignedInAccountMenu = () => {
     setSigningOut(true);
     try {
       await signOut();
+    } catch (cause) {
+      console.error('Failed to sign out:', cause);
     } finally {
       setSigningOut(false);
     }

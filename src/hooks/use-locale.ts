@@ -1,31 +1,8 @@
-import { createContext, useContext } from 'react';
+import { locales, type LocalizedString } from '@/paraglide/runtime';
+import { type AppLocale } from '@/shared/settings';
+import { useAppStore } from '@/stores/use-app-store';
 
-import {
-  baseLocale,
-  type Locale,
-  type LocalizedString,
-  localStorageKey,
-  setLocale as setParaglideLocale,
-} from '@/paraglide/runtime';
-import { type AppLocale, localeSchema } from '@/shared/settings';
-
-export type { AppLocale };
-
-export const LOCALE_STORAGE_KEY = localStorageKey;
-
-export const LOCALE_LABELS: Record<AppLocale, string> = {
-  en: 'English',
-  'zh-CN': '简体中文',
-};
-
-export type LocaleProviderState = {
-  locale: AppLocale;
-  locales: readonly AppLocale[];
-  setLocale: (locale: AppLocale) => void;
-  t: TranslateFn;
-};
-
-export type TranslateFn = {
+type TranslateFn = {
   (
     message: (
       inputs?: Record<string, never>,
@@ -41,33 +18,22 @@ export type TranslateFn = {
   ): LocalizedString;
 };
 
-export const LocaleProviderContext = createContext<
-  LocaleProviderState | undefined
->(undefined);
+export const useLocale = () => {
+  const locale = useAppStore((state) => state.settings.locale);
+  const setLocale = useAppStore((state) => state.setLocale);
 
-export const getStoredLocale = (
-  defaultLocale: AppLocale = baseLocale,
-): AppLocale => {
-  try {
-    const parsed = localeSchema.safeParse(
-      window.localStorage.getItem(LOCALE_STORAGE_KEY),
-    );
-    return parsed.success ? parsed.data : defaultLocale;
-  } catch {
-    return defaultLocale;
-  }
-};
+  const t: TranslateFn = <TInputs>(
+    message: (
+      inputs: TInputs,
+      options?: { locale?: AppLocale },
+    ) => LocalizedString,
+    inputs?: TInputs,
+  ) => message(inputs as TInputs, { locale });
 
-export const syncParaglideLocale = (locale: AppLocale & Locale): void => {
-  void setParaglideLocale(locale, { reload: false });
-};
-
-export const useLocale = (): LocaleProviderState => {
-  const context = useContext(LocaleProviderContext);
-
-  if (context === undefined) {
-    throw new Error('useLocale must be used within a LocaleProvider');
-  }
-
-  return context;
+  return {
+    locale,
+    locales,
+    setLocale,
+    t,
+  };
 };
