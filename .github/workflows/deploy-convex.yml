@@ -56,3 +56,64 @@ jobs:
         env:
           CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
         run: npx convex deploy --typecheck enable --message "GitHub Actions deploy (${GITHUB_SHA})"
+
+      - name: Verify Convex health endpoint
+        env:
+          CONVEX_SITE_URL: ${{ vars.CONVEX_SITE_URL || secrets.CONVEX_SITE_URL }}
+          VITE_CONVEX_URL: ${{ vars.VITE_CONVEX_URL || secrets.VITE_CONVEX_URL }}
+        run: |
+          set -euo pipefail
+
+          normalize_url() {
+            local value="$1"
+            value="${value#"${value%%[![:space:]]*}"}"
+            value="${value%"${value##*[![:space:]]}"}"
+            while [[ "$value" == */ ]]; do
+              value="${value%/}"
+            done
+            printf '%s' "$value"
+          }
+
+          SITE_URL="$(normalize_url "${CONVEX_SITE_URL:-}")"
+          CLOUD_URL="$(normalize_url "${VITE_CONVEX_URL:-}")"
+          if [ -z "$SITE_URL" ] && [ -n "$CLOUD_URL" ]; then
+            if [[ "$CLOUD_URL" == *.convex.cloud ]]; then
+              SITE_URL="${CLOUD_URL%.convex.cloud}.convex.site"
+            else
+              echo "::warning::Skipping post-deploy healthcheck: VITE_CONVEX_URL does not end with .convex.cloud, so the Convex site URL cannot be derived automatically. Set CONVEX_SITE_URL in repository or production environment variables/secrets to enable synthetic /health verification."
+              exit 0
+            fi
+          fi
+
+          if [ -z "$SITE_URL" ]; then
+            echo "::warning::Skipping post-deploy healthcheck: neither CONVEX_SITE_URL nor VITE_CONVEX_URL is configured. Set CONVEX_SITE_URL (or VITE_CONVEX_URL) in repository or production environment variables/secrets to enable synthetic /health verification."
+            exit 0
+          fi
+
+          HEALTH_URL="${SITE_URL}/health"
+          MAX_ATTEMPTS=6
+          BACKOFF_SECONDS=3
+
+          for attempt in $(seq 1 "$MAX_ATTEMPTS"); do
+            if RESPONSE="$(curl -fsS --max-time 10 "$HEALTH_URL" 2>&1)"; then
+              if HEALTH_RESPONSE="$RESPONSE" node -e '
+                const payload = JSON.parse(process.env.HEALTH_RESPONSE);
+                if (payload?.ok !== true || payload?.service !== "upright") {
+                  process.exit(1);
+                }
+              ' 2>/dev/null; then
+                echo "Convex healthcheck passed on attempt ${attempt}/${MAX_ATTEMPTS}: ${HEALTH_URL}"
+                exit 0
+              fi
+              echo "Attempt ${attempt}/${MAX_ATTEMPTS}: unexpected /health payload from ${HEALTH_URL}: ${RESPONSE}"
+            else
+              echo "Attempt ${attempt}/${MAX_ATTEMPTS}: request to ${HEALTH_URL} failed: ${RESPONSE}"
+            fi
+
+            if [ "$attempt" -lt "$MAX_ATTEMPTS" ]; then
+              sleep "$BACKOFF_SECONDS"
+            fi
+          done
+
+          echo "::error::Post-deploy healthcheck failed for ${HEALTH_URL} after ${MAX_ATTEMPTS} attempts. Inspect Convex deployment logs and roll back with: git revert ${GITHUB_SHA} && git push origin main (or redeploy the previous known-good commit)."
+          exit 1
