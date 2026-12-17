@@ -1,0 +1,139 @@
+name: Post-Merge Smoke
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: post-merge-smoke-main
+  cancel-in-progress: false
+
+jobs:
+  smoke:
+    name: Packaged ASAR & Fuses Smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          cache: npm
+          node-version-file: .nvmrc
+
+      - name: Cache Electron binaries
+        uses: actions/cache@v4
+        with:
+          key: electron-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
+          path: ~/.cache/electron
+          restore-keys: |
+            electron-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Package Electron application
+        run: npm run package
+
+      - name: Install Linux runtime dependencies for Electron
+        run: npx playwright install-deps chromium
+
+      - name: Run packaged ASAR & Fuses smoke test
+        run: xvfb-run --auto-servernum --server-args="-screen 0 1280x960x24" npm run test:e2e:smoke
+
+  auto-revert:
+    name: Open Auto-Revert PR
+    needs: smoke
+    if: failure() && github.event_name == 'push' && !startsWith(github.event.head_commit.message, 'revert:') && !startsWith(github.event.head_commit.message, 'Revert ')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          ref: main
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN || secrets.GITHUB_TOKEN }}
+
+      - name: Create revert branch and open PR
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN || secrets.GITHUB_TOKEN }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          TARGET_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+
+          SHORT_SHA="$(git rev-parse --short=7 "$TARGET_SHA")"
+          BRANCH_NAME="revert/smoke-${SHORT_SHA}"
+          COMMIT_SUBJECT="$(git log -1 --format=%s "$TARGET_SHA")"
+
+          if printf '%s\n' "$COMMIT_SUBJECT" | grep -Eq '^(revert(\([^)]+\))?!?:|Revert )'; then
+            echo "Skipping auto-revert: commit ${SHORT_SHA} is already a revert (${COMMIT_SUBJECT})."
+            exit 0
+          fi
+
+          EXISTING_PR_URL="$(gh pr list --state open --head "$BRANCH_NAME" --json url --jq '.[0].url // ""')"
+          if [ -n "$EXISTING_PR_URL" ]; then
+            echo "Skipping auto-revert: open revert PR already exists for ${SHORT_SHA} (${EXISTING_PR_URL})."
+            exit 0
+          fi
+
+          if git ls-remote --exit-code --heads origin "$BRANCH_NAME" >/dev/null 2>&1; then
+            echo "::warning::Skipping auto-revert: branch ${BRANCH_NAME} already exists on origin without an open PR."
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git checkout -b "$BRANCH_NAME" origin/main
+
+          PARENT_COUNT="$(git rev-list --parents -n 1 "$TARGET_SHA" | awk '{print NF - 1}')"
+          if [ "$PARENT_COUNT" -gt 1 ]; then
+            revert_args=(-m 1 --no-edit "$TARGET_SHA")
+          else
+            revert_args=(--no-edit "$TARGET_SHA")
+          fi
+
+          if ! git revert "${revert_args[@]}"; then
+            git revert --abort >/dev/null 2>&1 || true
+            echo "::error::Automatic git revert of ${TARGET_SHA} hit merge conflicts. Revert manually after inspecting ${RUN_URL}."
+            exit 1
+          fi
+
+          git push origin "HEAD:refs/heads/${BRANCH_NAME}"
+
+          PR_TITLE="revert: undo ${SHORT_SHA} after post-merge smoke failure"
+          PR_BODY="$(cat <<EOF
+          ## Automated Post-Merge Smoke Revert
+
+          The post-merge packaged ASAR & Fuses smoke check failed on \`main\` for commit \`${TARGET_SHA}\` (\`${COMMIT_SUBJECT}\`).
+
+          - **Failed workflow run**: ${RUN_URL}
+          - **Reverted commit**: ${TARGET_SHA}
+          - **Revert branch**: \`${BRANCH_NAME}\`
+
+          ### Reviewer Notes
+          - Review the failed smoke run logs and confirm whether reverting \`${SHORT_SHA}\` restores \`main\`.
+          - If \`${SHORT_SHA}\` modified protected paths, apply the \`allow-protected-paths\` label after review so the \`Protected Paths Policy\` CI check passes.
+          EOF
+          )"
+
+          gh pr create \
+            --base main \
+            --head "$BRANCH_NAME" \
+            --title "$PR_TITLE" \
+            --body "$PR_BODY"

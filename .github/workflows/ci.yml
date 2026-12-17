@@ -7,6 +7,12 @@ on:
   pull_request:
     branches:
       - main
+    types:
+      - opened
+      - synchronize
+      - reopened
+      - labeled
+      - unlabeled
   merge_group:
     types:
       - checks_requested
@@ -63,6 +69,55 @@ jobs:
             fi
           else
             git log -1 --pretty=%B | npx commitlint --verbose
+          fi
+
+  protected-paths:
+    name: Protected Paths Policy
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout repository
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        if: github.event_name == 'pull_request'
+        uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+
+      - name: Check protected paths policy
+        env:
+          ALLOW_PROTECTED: ${{ contains(github.event.pull_request.labels.*.name, 'allow-protected-paths') }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          EVENT_NAME: ${{ github.event_name }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" != "pull_request" ]; then
+            echo "Skipping protected-paths policy gate for non-pull_request event ($EVENT_NAME)."
+            exit 0
+          fi
+
+          if [ -z "$BASE_SHA" ] || [ -z "$HEAD_SHA" ]; then
+            echo "::error::Missing pull_request base or head SHA for protected-paths check."
+            exit 1
+          fi
+
+          if git merge-base "$BASE_SHA" "$HEAD_SHA" >/dev/null 2>&1; then
+            diff_args=("${BASE_SHA}...${HEAD_SHA}")
+          else
+            diff_args=("$BASE_SHA" "$HEAD_SHA")
+          fi
+
+          if [ "$ALLOW_PROTECTED" = "true" ]; then
+            git -c core.quotepath=false diff --name-only "${diff_args[@]}" -- \
+              | node scripts/check-protected-paths.mjs --allow
+          else
+            git -c core.quotepath=false diff --name-only "${diff_args[@]}" -- \
+              | node scripts/check-protected-paths.mjs
           fi
 
   lint:
@@ -261,6 +316,7 @@ jobs:
     name: CI Gate
     needs:
       - commitlint
+      - protected-paths
       - lint
       - typecheck
       - static-analysis

@@ -17,6 +17,7 @@
     "package": "electron-forge package",
     "make": "electron-forge make",
     "release": "electron-forge release",
+    "check:protected-paths": "node scripts/check-protected-paths.mjs",
     "check:static": "paraglide-js compile --project ./project.inlang --silent && npm run i18n:check && eslint --max-warnings=0 . && prettier --check . && tsc --noEmit && npm run typecheck:convex && knip && depcruise src convex e2e",
     "convex:dev": "convex dev",
     "convex:deploy": "convex deploy",
