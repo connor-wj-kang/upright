@@ -146,8 +146,22 @@ export const test = base.extend<ElectronFixtures>({
     const launched: LaunchedAppRecord[] = [];
     const monitoredPages = new WeakSet<Page>();
     const runtimeErrors: string[] = [];
-    let preCloseTraceDir: null | string = null;
-    let preCloseTraceCount = 0;
+    const preCloseTraceState: {
+      count: number;
+      dirPromise: null | Promise<string>;
+    } = {
+      count: 0,
+      dirPromise: null,
+    };
+
+    const getPreCloseTraceDir = (): Promise<string> => {
+      if (!preCloseTraceState.dirPromise) {
+        preCloseTraceState.dirPromise = fs.mkdtemp(
+          path.join(os.tmpdir(), 'upright-e2e-traces-'),
+        );
+      }
+      return preCloseTraceState.dirPromise;
+    };
 
     const attachWindowDiagnostics = (window: Page): void => {
       if (monitoredPages.has(window)) {
@@ -172,15 +186,11 @@ export const test = base.extend<ElectronFixtures>({
       }
       record.tracingActive = false;
       try {
-        if (!preCloseTraceDir) {
-          preCloseTraceDir = await fs.mkdtemp(
-            path.join(os.tmpdir(), 'upright-e2e-traces-'),
-          );
-        }
-        preCloseTraceCount += 1;
+        const traceDir = await getPreCloseTraceDir();
+        preCloseTraceState.count += 1;
         const tempTracePath = path.join(
-          preCloseTraceDir,
-          `pre-close-${String(preCloseTraceCount)}.zip`,
+          traceDir,
+          `pre-close-${String(preCloseTraceState.count)}.zip`,
         );
         await record.app.context().tracing.stop({ path: tempTracePath });
         record.capturedTracePath = tempTracePath;
@@ -322,10 +332,13 @@ export const test = base.extend<ElectronFixtures>({
         }
       }
 
-      if (preCloseTraceDir) {
-        await fs
-          .rm(preCloseTraceDir, { force: true, recursive: true })
-          .catch(() => undefined);
+      if (preCloseTraceState.dirPromise) {
+        const traceDir = await preCloseTraceState.dirPromise.catch(() => null);
+        if (traceDir) {
+          await fs
+            .rm(traceDir, { force: true, recursive: true })
+            .catch(() => undefined);
+        }
       }
     }
 

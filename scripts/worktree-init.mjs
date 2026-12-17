@@ -6,10 +6,17 @@ import path from 'node:path';
 import { performance } from 'node:perf_hooks';
 
 const rootDir = path.resolve(import.meta.dirname, '..');
-const isWindows = process.platform === 'win32';
 const DEFAULT_CONVEX_URL = 'http://127.0.0.1:3210';
 const ENV_EXAMPLE_FILE = '.env.example';
 const ENV_LOCAL_FILE = '.env.local';
+const paraglideBinPath = path.join(
+  rootDir,
+  'node_modules',
+  '@inlang',
+  'paraglide-js',
+  'bin',
+  'run.js',
+);
 
 const ansiEscapePattern = new RegExp(
   `${String.fromCharCode(0x1b)}\\[[0-9;]*m`,
@@ -17,9 +24,6 @@ const ansiEscapePattern = new RegExp(
 );
 
 const stripAnsi = (text) => text.replace(ansiEscapePattern, '');
-
-const binPath = (name) =>
-  path.join(rootDir, 'node_modules', '.bin', isWindows ? `${name}.cmd` : name);
 
 const parsePort = (rawPort) => {
   if (typeof rawPort !== 'string' || !/^\d+$/u.test(rawPort.trim())) {
@@ -105,13 +109,68 @@ const deriveWorktreeUserDataDir = (worktreeRoot) => {
   return path.join(os.tmpdir(), 'upright-worktrees', `${slug}-${hash}`);
 };
 
+const parseDoubleQuotedValue = (trimmed) => {
+  let escaped = false;
+  let closingIndex = -1;
+
+  for (let index = 1; index < trimmed.length; index += 1) {
+    const char = trimmed[index];
+    if (escaped) {
+      escaped = false;
+      continue;
+    }
+    if (char === '\\') {
+      escaped = true;
+      continue;
+    }
+    if (char === '"') {
+      closingIndex = index;
+      break;
+    }
+  }
+
+  if (closingIndex === -1) {
+    return undefined;
+  }
+
+  const trailing = trimmed.slice(closingIndex + 1).trim();
+  if (trailing.length > 0 && !trailing.startsWith('#')) {
+    return undefined;
+  }
+
+  const literal = trimmed.slice(0, closingIndex + 1);
+  try {
+    return String(JSON.parse(literal)).trim();
+  } catch {
+    return trimmed.slice(1, closingIndex).trim();
+  }
+};
+
+const parseSingleQuotedValue = (trimmed) => {
+  const closingIndex = trimmed.indexOf("'", 1);
+  if (closingIndex === -1) {
+    return undefined;
+  }
+
+  const trailing = trimmed.slice(closingIndex + 1).trim();
+  if (trailing.length > 0 && !trailing.startsWith('#')) {
+    return undefined;
+  }
+
+  return trimmed.slice(1, closingIndex).trim();
+};
+
 const stripQuotesAndInlineComment = (rawValue) => {
   const trimmed = rawValue.trim();
-  if (trimmed.length >= 2) {
-    const first = trimmed[0];
-    const last = trimmed.at(-1);
-    if ((first === '"' && last === '"') || (first === "'" && last === "'")) {
-      return trimmed.slice(1, -1).trim();
+  if (trimmed.startsWith('"')) {
+    const parsed = parseDoubleQuotedValue(trimmed);
+    if (parsed !== undefined) {
+      return parsed;
+    }
+  } else if (trimmed.startsWith("'")) {
+    const parsed = parseSingleQuotedValue(trimmed);
+    if (parsed !== undefined) {
+      return parsed;
     }
   }
   return trimmed.replace(/\s+#.*$/u, '').trim();
@@ -200,11 +259,15 @@ const ensureEnvLocal = ({ convexPort, force, worktreeRoot }) => {
       fs.readFileSync(envLocalPath, 'utf8'),
     );
     const existingUserDataDir = existingEntries.get('UPRIGHT_USER_DATA_DIR');
-    const resolvedUserDataDir =
-      existingUserDataDir && existingUserDataDir.length > 0
-        ? path.resolve(worktreeRoot, existingUserDataDir)
-        : derivedUserDataDir;
-    fs.mkdirSync(resolvedUserDataDir, { recursive: true });
+    const hasConfiguredUserDataDir = Boolean(
+      existingUserDataDir && existingUserDataDir.length > 0,
+    );
+    const resolvedUserDataDir = hasConfiguredUserDataDir
+      ? path.resolve(worktreeRoot, existingUserDataDir)
+      : null;
+    if (resolvedUserDataDir !== null) {
+      fs.mkdirSync(resolvedUserDataDir, { recursive: true });
+    }
 
     const existingConvexUrl = existingEntries.get('VITE_CONVEX_URL');
     return {
@@ -213,9 +276,7 @@ const ensureEnvLocal = ({ convexPort, force, worktreeRoot }) => {
           ? existingConvexUrl
           : null,
       envLocalStatus: 'preserved',
-      hasConfiguredUserDataDir: Boolean(
-        existingUserDataDir && existingUserDataDir.length > 0,
-      ),
+      hasConfiguredUserDataDir,
       userDataDir: resolvedUserDataDir,
     };
   }
@@ -260,13 +321,13 @@ const buildSummary = (ok, stdout, stderr) => {
 
 const runStep = (step) => {
   const start = performance.now();
-  if (step.requireExists && !fs.existsSync(step.command)) {
+  if (step.requireScriptPath && !fs.existsSync(step.requireScriptPath)) {
     return {
       durationMs: Math.round(performance.now() - start),
       exitCode: 1,
       name: step.name,
       ok: false,
-      summary: `Missing executable "${step.command}". Run "npm ci" first.`,
+      summary: `Missing executable "${step.requireScriptPath}". Run "npm ci" first.`,
     };
   }
 
@@ -274,7 +335,7 @@ const runStep = (step) => {
     cwd: rootDir,
     encoding: 'utf8',
     env: process.env,
-    shell: isWindows && step.command !== process.execPath,
+    shell: false,
   });
 
   const durationMs = Math.round(performance.now() - start);
@@ -350,16 +411,22 @@ const main = () => {
 
   const bootstrapSteps = [
     {
-      args: ['compile', '--project', './project.inlang', '--silent'],
-      command: binPath('paraglide-js'),
+      args: [
+        paraglideBinPath,
+        'compile',
+        '--project',
+        './project.inlang',
+        '--silent',
+      ],
+      command: process.execPath,
       name: 'i18n:compile',
-      requireExists: true,
+      requireScriptPath: paraglideBinPath,
     },
     {
       args: [path.join(rootDir, 'scripts', 'routes-generate.mjs')],
       command: process.execPath,
       name: 'routes:generate',
-      requireExists: false,
+      requireScriptPath: null,
     },
   ];
 
@@ -385,7 +452,7 @@ const main = () => {
     console.log(`Worktree root:         ${rootDir}`);
     console.log(`.env.local:            ${envResult.envLocalStatus}`);
     console.log(`VITE_CONVEX_URL:       ${envResult.convexUrl ?? '(unset)'}`);
-    console.log(`UPRIGHT_USER_DATA_DIR: ${envResult.userDataDir}`);
+    console.log(`UPRIGHT_USER_DATA_DIR: ${envResult.userDataDir ?? '(unset)'}`);
     if (
       envResult.envLocalStatus === 'preserved' &&
       (!envResult.hasConfiguredUserDataDir || options.convexPort !== null)
