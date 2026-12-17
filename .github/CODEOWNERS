@@ -14,6 +14,7 @@
 /.dependency-cruiser.mts @connor-wj-kang
 /knip.config.ts @connor-wj-kang
 /forge.config.mts @connor-wj-kang
+/scripts/check-protected-paths.mjs @connor-wj-kang
 
 # Security, IPC boundary & Convex schema/auth
 /convex/schema.ts @connor-wj-kang

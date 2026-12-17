@@ -106,6 +106,22 @@ jobs:
             exit 1
           fi
 
+          tmp_dir=""
+          cleanup() {
+            if [ -n "$tmp_dir" ] && [ -d "$tmp_dir" ]; then
+              rm -rf "$tmp_dir"
+            fi
+          }
+          trap cleanup EXIT
+
+          if git cat-file -e "${BASE_SHA}:scripts/check-protected-paths.mjs" 2>/dev/null; then
+            tmp_dir="$(mktemp -d)"
+            checker_script="${tmp_dir}/check-protected-paths.mjs"
+            git show "${BASE_SHA}:scripts/check-protected-paths.mjs" > "$checker_script"
+          else
+            checker_script="scripts/check-protected-paths.mjs"
+          fi
+
           if git merge-base "$BASE_SHA" "$HEAD_SHA" >/dev/null 2>&1; then
             diff_args=("${BASE_SHA}...${HEAD_SHA}")
           else
@@ -113,11 +129,11 @@ jobs:
           fi
 
           if [ "$ALLOW_PROTECTED" = "true" ]; then
-            git -c core.quotepath=false diff --name-only "${diff_args[@]}" -- \
-              | node scripts/check-protected-paths.mjs --allow
+            git -c core.quotepath=false diff --no-renames --name-only "${diff_args[@]}" -- \
+              | node "$checker_script" --allow
           else
-            git -c core.quotepath=false diff --name-only "${diff_args[@]}" -- \
-              | node scripts/check-protected-paths.mjs
+            git -c core.quotepath=false diff --no-renames --name-only "${diff_args[@]}" -- \
+              | node "$checker_script"
           fi
 
   lint:

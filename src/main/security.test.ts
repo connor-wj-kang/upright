@@ -14,7 +14,9 @@ type HeadersReceivedListener = Parameters<
   >[0]['webRequest']['onHeadersReceived']
 >[0];
 
-type WillNavigateListener = Parameters<
+type NavigationEvent = 'will-navigate' | 'will-redirect';
+
+type NavigationListener = Parameters<
   Parameters<typeof hardenWebContents>[0]['on']
 >[1];
 
@@ -42,24 +44,33 @@ const createMockSession = () => {
 
 const createMockWebContents = () => {
   let windowOpenHandler: (() => { action: 'deny' }) | undefined;
-  let willNavigateListener: undefined | WillNavigateListener;
+  let willNavigateListener: NavigationListener | undefined;
+  let willRedirectListener: NavigationListener | undefined;
 
   const setWindowOpenHandler = vi.fn((handler: () => { action: 'deny' }) => {
     windowOpenHandler = handler;
   });
 
-  const on = vi.fn((event: 'will-navigate', listener: WillNavigateListener) => {
+  const on = vi.fn((event: NavigationEvent, listener: NavigationListener) => {
     if (event === 'will-navigate') {
       willNavigateListener = listener;
+    } else {
+      willRedirectListener = listener;
     }
   });
 
   return {
-    getWillNavigateListener: (): WillNavigateListener => {
+    getWillNavigateListener: (): NavigationListener => {
       if (!willNavigateListener) {
         throw new Error('Expected will-navigate listener to be registered');
       }
       return willNavigateListener;
+    },
+    getWillRedirectListener: (): NavigationListener => {
+      if (!willRedirectListener) {
+        throw new Error('Expected will-redirect listener to be registered');
+      }
+      return willRedirectListener;
     },
     getWindowOpenHandler: (): (() => { action: 'deny' }) => {
       if (!windowOpenHandler) {
@@ -291,19 +302,31 @@ describe('hardenWebContents', () => {
     expect(mock.getWindowOpenHandler()()).toEqual({ action: 'deny' });
   });
 
-  it('allows only file: navigations in packaged/non-dev mode and blocks external or malformed URLs', () => {
+  it('allows only exact rendererHtmlPath file: navigations and redirects in packaged mode', () => {
     const mock = createMockWebContents();
-    hardenWebContents(mock.webContents);
-    const listener = mock.getWillNavigateListener();
+    hardenWebContents(mock.webContents, {
+      platform: 'linux',
+      rendererHtmlPath: '/app/renderer/main_window/index.html',
+    });
+    const listeners = [
+      mock.getWillNavigateListener(),
+      mock.getWillRedirectListener(),
+    ];
 
-    const allowedEvent = { preventDefault: vi.fn() };
-    listener(
-      allowedEvent,
+    const allowedUrls = [
+      'file:///app/renderer/main_window/index.html',
       'file:///app/renderer/main_window/index.html#/settings',
-    );
-    expect(allowedEvent.preventDefault).not.toHaveBeenCalled();
+      'file:///app/renderer/main_window/index.html?tab=general#/settings',
+    ];
 
     const blockedUrls = [
+      'file:///etc/passwd',
+      'file:///app/renderer/main_window/other.html',
+      'file:///app/renderer/main_window/INDEX.HTML',
+      'file:///app/renderer/main_window/../../../etc/passwd',
+      'file:///app/renderer/main_window/%2e%2e/%2e%2e/etc/passwd',
+      'file:///app/renderer/main_window/index.html%2f..%2fetc%2fpasswd',
+      'file://attacker/share/evil.html',
       'https://example.com',
       'http://localhost:5173',
       'javascript:alert(1)',
@@ -311,39 +334,97 @@ describe('hardenWebContents', () => {
       'not-a-valid-url',
     ];
 
-    for (const url of blockedUrls) {
-      const event = { preventDefault: vi.fn() };
-      listener(event, url);
-      expect(event.preventDefault).toHaveBeenCalledTimes(1);
+    for (const listener of listeners) {
+      for (const url of allowedUrls) {
+        const event = { preventDefault: vi.fn() };
+        listener(event, url);
+        expect(event.preventDefault).not.toHaveBeenCalled();
+      }
+
+      for (const url of blockedUrls) {
+        const event = { preventDefault: vi.fn() };
+        listener(event, url);
+        expect(event.preventDefault).toHaveBeenCalledTimes(1);
+      }
     }
   });
 
-  it('allows only same-origin devServerUrl navigations in dev mode and reads event.url when provided', () => {
+  it('matches rendererHtmlPath case-insensitively on win32 and fails closed when no target is configured', () => {
+    const winMock = createMockWebContents();
+    hardenWebContents(winMock.webContents, {
+      platform: 'win32',
+      rendererHtmlPath: '/app/renderer/main_window/index.html',
+    });
+    const winListener = winMock.getWillNavigateListener();
+
+    const upperCaseEvent = { preventDefault: vi.fn() };
+    winListener(
+      upperCaseEvent,
+      'file:///app/renderer/main_window/INDEX.HTML#/settings',
+    );
+    expect(upperCaseEvent.preventDefault).not.toHaveBeenCalled();
+
+    const uncEvent = { preventDefault: vi.fn() };
+    winListener(uncEvent, 'file://attacker/share/index.html');
+    expect(uncEvent.preventDefault).toHaveBeenCalledTimes(1);
+
+    const defaultMock = createMockWebContents();
+    hardenWebContents(defaultMock.webContents);
+    const defaultListener = defaultMock.getWillNavigateListener();
+    const unconfiguredEvent = { preventDefault: vi.fn() };
+    defaultListener(
+      unconfiguredEvent,
+      'file:///app/renderer/main_window/index.html',
+    );
+    expect(unconfiguredEvent.preventDefault).toHaveBeenCalledTimes(1);
+
+    const spacesMock = createMockWebContents();
+    hardenWebContents(spacesMock.webContents, {
+      rendererHtmlPath: '/app/My App/renderer/index.html',
+    });
+    const spacesEvent = { preventDefault: vi.fn() };
+    spacesMock.getWillNavigateListener()(
+      spacesEvent,
+      'file:///app/My%20App/renderer/index.html#/settings',
+    );
+    expect(spacesEvent.preventDefault).not.toHaveBeenCalled();
+  });
+
+  it('allows only same-origin devServerUrl navigations and redirects in dev mode and reads event.url when provided', () => {
     const mock = createMockWebContents();
     hardenWebContents(mock.webContents, {
       devServerUrl: 'http://localhost:5173',
+      rendererHtmlPath: '/app/renderer/main_window/index.html',
     });
-    const listener = mock.getWillNavigateListener();
-
-    const sameOriginEvent = {
-      preventDefault: vi.fn(),
-      url: 'http://localhost:5173/#/settings',
-    };
-    listener(sameOriginEvent, 'https://ignored-when-event-url-present.example');
-    expect(sameOriginEvent.preventDefault).not.toHaveBeenCalled();
-
-    const blockedUrls = [
-      'http://localhost:5174/',
-      'http://127.0.0.1:5173/',
-      'https://localhost:5173/',
-      'https://example.com/',
-      'file:///app/renderer/main_window/index.html',
+    const listeners = [
+      mock.getWillNavigateListener(),
+      mock.getWillRedirectListener(),
     ];
 
-    for (const url of blockedUrls) {
-      const event = { preventDefault: vi.fn(), url };
-      listener(event, url);
-      expect(event.preventDefault).toHaveBeenCalledTimes(1);
+    for (const listener of listeners) {
+      const sameOriginEvent = {
+        preventDefault: vi.fn(),
+        url: 'http://localhost:5173/#/settings',
+      };
+      listener(
+        sameOriginEvent,
+        'https://ignored-when-event-url-present.example',
+      );
+      expect(sameOriginEvent.preventDefault).not.toHaveBeenCalled();
+
+      const blockedUrls = [
+        'http://localhost:5174/',
+        'http://127.0.0.1:5173/',
+        'https://localhost:5173/',
+        'https://example.com/',
+        'file:///app/renderer/main_window/index.html',
+      ];
+
+      for (const url of blockedUrls) {
+        const event = { preventDefault: vi.fn(), url };
+        listener(event, url);
+        expect(event.preventDefault).toHaveBeenCalledTimes(1);
+      }
     }
   });
 
@@ -468,6 +549,68 @@ describe('installCrashHandlers', () => {
       reason: 'killed',
       serviceName: 'gpu.service',
     });
+  });
+
+  it('redacts Basic credentials, JSON-quoted secrets, and quoted KV values in crash logs', () => {
+    const mockProcess = new EventEmitter();
+    const mockAppEmitter = new EventEmitter();
+    const mockApp = {
+      getVersion: () => '1.2.3',
+      on: mockAppEmitter.on.bind(mockAppEmitter),
+    };
+    const logged: string[] = [];
+
+    installCrashHandlers({
+      app: mockApp,
+      logError: (entry) => {
+        logged.push(entry);
+      },
+      processObj: mockProcess,
+    });
+
+    mockProcess.emit(
+      'uncaughtException',
+      new Error(
+        'Headers Authorization: Basic dXNlcjpwYXNz== and Basic raw-basic-secret',
+      ),
+    );
+    mockProcess.emit(
+      'unhandledRejection',
+      '{"token": "super-secret-123", "secret": "has \\"escaped\\" quote", "api_key": "sk_live_789"}',
+    );
+    mockProcess.emit(
+      'unhandledRejection',
+      'token="quoted-secret" password=\'single-quoted\' passwd="unclosed-secret',
+    );
+
+    expect(logged).toHaveLength(3);
+
+    const parsed = logged.map(
+      (entry) => JSON.parse(entry) as { error: { message: string } },
+    );
+    expect(parsed[0]?.error.message).toBe(
+      'Headers Authorization:[REDACTED] and Basic [REDACTED]',
+    );
+    expect(parsed[1]?.error.message).toBe(
+      '{"token":[REDACTED], "secret":[REDACTED], "api_key":[REDACTED]}',
+    );
+    expect(parsed[2]?.error.message).toBe(
+      'token=[REDACTED] password=[REDACTED] passwd=[REDACTED]',
+    );
+
+    const combined = logged.join('\n');
+    for (const secret of [
+      'dXNlcjpwYXNz',
+      'raw-basic-secret',
+      'super-secret-123',
+      'escaped',
+      'sk_live_789',
+      'quoted-secret',
+      'single-quoted',
+      'unclosed-secret',
+    ]) {
+      expect(combined).not.toContain(secret);
+    }
   });
 
   it('falls back to console.error and unknown appVersion when optional values fail or are omitted', () => {
