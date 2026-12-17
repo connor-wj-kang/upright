@@ -246,7 +246,7 @@ jobs:
         run: npx playwright install-deps chromium
 
       - name: Smoke test packaged Electron build
-        run: xvfb-run --auto-servernum --server-args="-screen 0 1280x960x24" node e2e/smoke-packaged.mjs
+        run: xvfb-run --auto-servernum --server-args="-screen 0 1280x960x24" npm run test:e2e:smoke
 
   ci-gate:
     name: CI Gate

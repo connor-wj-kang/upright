@@ -112,7 +112,7 @@ jobs:
 
       - name: Smoke test packaged Electron build
         if: matrix.name == 'linux-x64'
-        run: xvfb-run --auto-servernum --server-args="-screen 0 1280x960x24" node e2e/smoke-packaged.mjs
+        run: xvfb-run --auto-servernum --server-args="-screen 0 1280x960x24" npm run test:e2e:smoke
 
       - name: Collect release installers
         shell: bash
