@@ -4,6 +4,7 @@ import {
   type ElectronApplication,
   expect,
   type Page,
+  type TestInfo,
 } from '@playwright/test';
 import fs from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -12,7 +13,13 @@ import path from 'node:path';
 
 const projectRoot = path.resolve(__dirname, '..');
 const e2eAppDir = path.join(projectRoot, '.vite/e2e');
+const visualProofDir = path.join(projectRoot, 'test-results/visual-proof');
 const require = createRequire(path.join(projectRoot, 'package.json'));
+
+const VISUAL_PROOF_VIEWPORT = {
+  height: 800,
+  width: 1280,
+} as const;
 
 const BLOCKED_ENV_KEYS = new Set(['ELECTRON_RUN_AS_NODE', 'NODE_OPTIONS']);
 const BLOCKED_ENV_PREFIXES = ['CONVEX_', 'VITE_'];
@@ -34,7 +41,9 @@ type ElectronFixtures = {
 
 type LaunchedAppRecord = {
   app: ElectronApplication;
+  capturedTracePath: null | string;
   closed: boolean;
+  originalClose: () => Promise<void>;
   tracingActive: boolean;
 };
 
@@ -137,6 +146,8 @@ export const test = base.extend<ElectronFixtures>({
     const launched: LaunchedAppRecord[] = [];
     const monitoredPages = new WeakSet<Page>();
     const runtimeErrors: string[] = [];
+    let preCloseTraceDir: null | string = null;
+    let preCloseTraceCount = 0;
 
     const attachWindowDiagnostics = (window: Page): void => {
       if (monitoredPages.has(window)) {
@@ -153,15 +164,55 @@ export const test = base.extend<ElectronFixtures>({
       });
     };
 
+    const captureTraceBeforeClose = async (
+      record: LaunchedAppRecord,
+    ): Promise<void> => {
+      if (!record.tracingActive || record.closed) {
+        return;
+      }
+      record.tracingActive = false;
+      try {
+        if (!preCloseTraceDir) {
+          preCloseTraceDir = await fs.mkdtemp(
+            path.join(os.tmpdir(), 'upright-e2e-traces-'),
+          );
+        }
+        preCloseTraceCount += 1;
+        const tempTracePath = path.join(
+          preCloseTraceDir,
+          `pre-close-${String(preCloseTraceCount)}.zip`,
+        );
+        await record.app.context().tracing.stop({ path: tempTracePath });
+        record.capturedTracePath = tempTracePath;
+      } catch {
+        return;
+      }
+    };
+
     try {
       await use(async (dir) => {
         const app = await launchApp(dir);
+        const originalClose = app.close.bind(app);
         const record: LaunchedAppRecord = {
           app,
+          capturedTracePath: null,
           closed: false,
+          originalClose,
           tracingActive: false,
         };
         launched.push(record);
+
+        let closePromise: null | Promise<void> = null;
+        // WHY: Capture instance trace before mid-test app.close() (e.g. restart tests) so pre-restart traces are preserved on failure or in CI.
+        app.close = async () => {
+          if (!closePromise) {
+            closePromise = (async () => {
+              await captureTraceBeforeClose(record);
+              await originalClose();
+            })();
+          }
+          await closePromise;
+        };
 
         app.on('close', () => {
           record.closed = true;
@@ -218,17 +269,38 @@ export const test = base.extend<ElectronFixtures>({
 
       let traceIndex = 0;
       for (const record of launched) {
+        const traceName =
+          traceIndex === 0
+            ? 'trace.zip'
+            : `trace-${String(traceIndex + 1)}.zip`;
+        const attachmentName =
+          traceIndex === 0 ? 'trace' : `trace-${String(traceIndex + 1)}`;
+
+        if (record.capturedTracePath) {
+          if (shouldSaveTrace) {
+            try {
+              const tracePath = testInfo.outputPath(traceName);
+              await fs.mkdir(path.dirname(tracePath), { recursive: true });
+              await fs.copyFile(record.capturedTracePath, tracePath);
+              await testInfo.attach(attachmentName, {
+                contentType: 'application/zip',
+                path: tracePath,
+              });
+              traceIndex += 1;
+            } catch {
+              continue;
+            }
+          }
+          continue;
+        }
+
         if (!record.tracingActive || record.closed) {
           continue;
         }
+
+        record.tracingActive = false;
         try {
           if (shouldSaveTrace) {
-            const traceName =
-              traceIndex === 0
-                ? 'trace.zip'
-                : `trace-${String(traceIndex + 1)}.zip`;
-            const attachmentName =
-              traceIndex === 0 ? 'trace' : `trace-${String(traceIndex + 1)}`;
             const tracePath = testInfo.outputPath(traceName);
             await record.app.context().tracing.stop({ path: tracePath });
             await testInfo.attach(attachmentName, {
@@ -246,8 +318,14 @@ export const test = base.extend<ElectronFixtures>({
 
       for (const record of launched) {
         if (!record.closed) {
-          await record.app.close().catch(() => undefined);
+          await record.originalClose().catch(() => undefined);
         }
+      }
+
+      if (preCloseTraceDir) {
+        await fs
+          .rm(preCloseTraceDir, { force: true, recursive: true })
+          .catch(() => undefined);
       }
     }
 
@@ -270,5 +348,79 @@ export const test = base.extend<ElectronFixtures>({
     }
   },
 });
+
+export const setVisualProofWindowSize = async (
+  electronApp: ElectronApplication,
+  page: Page,
+): Promise<void> => {
+  await electronApp.evaluate(({ BrowserWindow }, size) => {
+    const [mainWindow] = BrowserWindow.getAllWindows();
+    if (!mainWindow) {
+      throw new Error('Expected an active Electron BrowserWindow');
+    }
+    mainWindow.setContentSize(size.width, size.height);
+  }, VISUAL_PROOF_VIEWPORT);
+
+  await page.setViewportSize(VISUAL_PROOF_VIEWPORT);
+};
+
+const assertNoHorizontalOverflow = async (page: Page): Promise<void> => {
+  const metrics = await page.evaluate(() => ({
+    clientWidth: document.documentElement.clientWidth,
+    scrollWidth: document.documentElement.scrollWidth,
+  }));
+
+  expect(
+    metrics.clientWidth,
+    'Expected a non-zero viewport width before capturing visual proof',
+  ).toBeGreaterThan(0);
+  expect(
+    metrics.scrollWidth,
+    `Expected zero horizontal overflow (scrollWidth=${String(metrics.scrollWidth)}, clientWidth=${String(metrics.clientWidth)})`,
+  ).toBeLessThanOrEqual(metrics.clientWidth);
+};
+
+export const captureVisualProof = async (
+  page: Page,
+  testInfo: TestInfo,
+  name: string,
+): Promise<string> => {
+  await page.evaluate(async () => {
+    if (document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
+    await document.fonts.ready;
+    await new Promise<void>((resolve) => {
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          resolve();
+        });
+      });
+    });
+  });
+
+  await assertNoHorizontalOverflow(page);
+
+  await fs.mkdir(visualProofDir, { recursive: true });
+  const proofPath = path.join(visualProofDir, `${name}.png`);
+  await page.screenshot({
+    animations: 'disabled',
+    fullPage: true,
+    path: proofPath,
+  });
+
+  const stats = await fs.stat(proofPath);
+  expect(
+    stats.size,
+    `Expected visual proof screenshot ${name}.png to be non-empty`,
+  ).toBeGreaterThan(0);
+
+  await testInfo.attach(name, {
+    contentType: 'image/png',
+    path: proofPath,
+  });
+
+  return proofPath;
+};
 
 export { expect };

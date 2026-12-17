@@ -205,6 +205,15 @@ jobs:
           path: playwright-report/
           retention-days: 14
 
+      - name: Upload visual proof screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          if-no-files-found: ${{ job.status == 'success' && 'error' || 'warn' }}
+          name: visual-proof
+          path: test-results/visual-proof/
+          retention-days: 14
+
       - name: Upload Playwright failure traces
         if: failure()
         uses: actions/upload-artifact@v7
