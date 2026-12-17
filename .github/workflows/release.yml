@@ -1,9 +1,6 @@
 name: Release Electron
 
 on:
-  push:
-    tags:
-      - 'v*'
   workflow_call:
     inputs:
       tag_name:
@@ -17,17 +14,46 @@ on:
         required: false
         type: string
 
-permissions:
-  contents: write
-
 concurrency:
   group: release-${{ inputs.tag_name || github.ref_name }}
   cancel-in-progress: false
 
 jobs:
+  verify:
+    name: Pre-Release Verification
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.tag_name || github.ref }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          cache: npm
+          node-version-file: .nvmrc
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run static checks
+        run: npm run check:static
+
+      - name: Run unit & Convex tests
+        run: npm run test:run
+
   build:
     name: Build (${{ matrix.name }})
+    needs: verify
     runs-on: ${{ matrix.os }}
+    environment: production
+    timeout-minutes: 30
+    permissions:
+      contents: read
     strategy:
       fail-fast: false
       matrix:
@@ -45,6 +71,16 @@ jobs:
             name: windows-x64
             os: windows-latest
     steps:
+      - name: Verify VITE_CONVEX_URL is configured
+        shell: bash
+        env:
+          VITE_CONVEX_URL: ${{ vars.VITE_CONVEX_URL || secrets.VITE_CONVEX_URL }}
+        run: |
+          if [ -z "$(printf '%s' "${VITE_CONVEX_URL}" | tr -d '[:space:]')" ]; then
+            echo "::error::VITE_CONVEX_URL is not configured. Set it as a variable or secret in the production GitHub environment (or repository) before building release installers."
+            exit 1
+          fi
+
       - name: Checkout repository
         uses: actions/checkout@v6
         with:
@@ -69,6 +105,14 @@ jobs:
         env:
           VITE_CONVEX_URL: ${{ vars.VITE_CONVEX_URL || secrets.VITE_CONVEX_URL }}
         run: npx electron-forge make --arch "${{ matrix.arch }}"
+
+      - name: Install Linux runtime dependencies for Electron
+        if: matrix.name == 'linux-x64'
+        run: npx playwright install-deps chromium
+
+      - name: Smoke test packaged Electron build
+        if: matrix.name == 'linux-x64'
+        run: xvfb-run --auto-servernum --server-args="-screen 0 1280x960x24" node e2e/smoke-packaged.mjs
 
       - name: Collect release installers
         shell: bash
@@ -98,18 +142,62 @@ jobs:
     needs: build
     if: ${{ github.event_name != 'workflow_dispatch' || inputs.tag_name != '' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
     steps:
       - name: Download all platform installers
         uses: actions/download-artifact@v8
         with:
-          merge-multiple: true
-          path: release-assets
+          merge-multiple: false
+          path: release-artifacts
           pattern: installers-*
+
+      - name: Stage release assets without filename collisions
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          mkdir -p release-assets
+
+          declare -A name_counts=()
+          for target_dir in release-artifacts/installers-*; do
+            [ -d "$target_dir" ] || continue
+            for file in "$target_dir"/*; do
+              [ -f "$file" ] || continue
+              base="$(basename "$file")"
+              name_counts["$base"]=$(( ${name_counts["$base"]:-0} + 1 ))
+            done
+          done
+
+          for target_dir in release-artifacts/installers-*; do
+            [ -d "$target_dir" ] || continue
+            target="$(basename "$target_dir")"
+            target="${target#installers-}"
+            for file in "$target_dir"/*; do
+              [ -f "$file" ] || continue
+              base="$(basename "$file")"
+              if [ "${name_counts["$base"]}" -gt 1 ]; then
+                dest="${target}-${base}"
+              else
+                dest="$base"
+              fi
+              if [ -e "release-assets/$dest" ]; then
+                echo "::error::Duplicate release asset filename after disambiguation: $dest"
+                exit 1
+              fi
+              cp -v -- "$file" "release-assets/$dest"
+            done
+          done
+
+          ls -la release-assets
+          test -n "$(ls -A release-assets)"
 
       - name: Generate SHA256 checksums
         run: |
+          export LC_ALL=C
           cd release-assets
-          sha256sum -- * > SHA256SUMS.txt
+          sha256sum -- * > ../SHA256SUMS.txt
+          mv ../SHA256SUMS.txt SHA256SUMS.txt
           cat SHA256SUMS.txt
 
       - name: Upload assets to GitHub Release
