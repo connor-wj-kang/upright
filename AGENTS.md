@@ -28,7 +28,7 @@ When designing, writing, auditing, or debugging Convex backend code in `convex/`
 
 1. **Check version-matched docs and `convex-expert` first**: Read `node_modules/convex/docs/what-to-use-when.md` (and the relevant guide in `node_modules/convex/docs/`) together with `.agents/skills/convex-expert/SKILL.md` before writing `convex/` code. Use `.agents/skills/convex/SKILL.md` to route to specialized `convex-*` skills (e.g., `convex-design`, `convex-auth`, `convex-crons`, `convex-migrate`, `convex-test`, `convex-suggest`).
 2. **Audit and verify before shipping**: Use `convex-reviewer` and `convex-authz` for security, validator, index, and performance checks, and `convex-verify` / `convex-test` to validate behavior.
-3. **Inspect live deployments via Convex MCP**: Use the configured Convex MCP server (`status`, `tables`, `functionSpec`, `data`, `logs`, `insights`, `runOneoffQuery`) to inspect dev deployments rather than guessing schemas or runtime behavior.
+3. **Inspect live deployments via Convex MCP**: Use the checked-in Convex MCP server config (`.agents/mcp_config.json` for Antigravity, `.mcp.json` for compatible harnesses — running local `npx --no-install convex mcp start`) to inspect dev deployments (`status`, `tables`, `functionSpec`, `data`, `logs`, `insights`, `runOneoffQuery`) rather than guessing schemas or runtime behavior.
 4. **Keep Convex AI files current**: Refresh managed docs pointers and `.agents/skills/convex*` skills with `npx convex ai-files update` (configured in `convex.json`). `@convex-dev/eslint-plugin` and `npm run typecheck` enforce idiomatic Convex patterns and types.
 
 ## Tech Stack & Architecture
@@ -45,6 +45,14 @@ When designing, writing, auditing, or debugging Convex backend code in `convex/`
 - **Static Analysis**: Knip (`knip.config.ts`) for dead code/unused dependencies/exports, and Dependency Cruiser (`.dependency-cruiser.mts`) for circular dependency detection and Electron/Convex/renderer architecture boundary enforcement.
 - **Git Hooks & CI/CD**: Commitlint (`commitlint.config.mts`, Conventional Commits), Husky (`.husky/pre-commit` running `lint-staged`, `.husky/commit-msg` running `commitlint`), and GitHub Actions in `.github/workflows/` (`ci.yml`, `release-please.yml`, `release.yml`, `deploy-convex.yml`).
 
+## Repo-Specific Skills & Parallel Worktrees
+
+- **Repo-specific workflows** live under `.agents/skills/`:
+  - `upright-ipc-channel` (`.agents/skills/upright-ipc-channel/SKILL.md`): adding/updating typed Electron IPC channels (`src/shared/ipc.ts` -> `src/main/` -> `src/preload.ts` -> `src/stores/`).
+  - `upright-localized-route-form` (`.agents/skills/upright-localized-route-form/SKILL.md`): adding localized TanStack Router routes and shadcn/ui TanStack Forms with `en`/`zh-CN` parity.
+  - `upright-verify-and-worktree` (`.agents/skills/upright-verify-and-worktree/SKILL.md`): worktree bootstrap, verification loop, visual proof, and packaged ASAR/Fuses smoke tests.
+- **Parallel worktrees**: Run `npm run worktree:init` (after `npm ci`) in fresh git worktrees to seed `.env.local` with an isolated `UPRIGHT_USER_DATA_DIR`, compile Paraglide messages, and generate routes.
+
 ## Code Style & Checks
 
 - Prefer `const` arrow functions and `const` arrow React components (enforced by ESLint).
@@ -53,10 +61,12 @@ When designing, writing, auditing, or debugging Convex backend code in `convex/`
 - Prefer default exports for standalone React component modules (TanStack Router route files in `src/routes/` use named `export const Route`).
 - Run checks before finishing changes:
   ```bash
+  npm run worktree:init   # bootstrap fresh worktree (.env.local, isolated UPRIGHT_USER_DATA_DIR, i18n, routes)
   npm run verify          # single-compile static checks + unit tests (use verify:json for structured output)
   npm run check:static    # i18n:compile, i18n:check, lint, typecheck (app + convex), knip, depcruise
   npm run routes:generate # regenerate src/routeTree.gen.ts after adding or renaming routes
-  npm run test:e2e        # Playwright Electron end-to-end suite
+  npm run test:e2e        # Playwright Electron end-to-end suite (use test:e2e:proof for visual proof PNGs)
+  npm run test:e2e:smoke  # packaged ASAR + Fuses smoke test (run after `npm run package`)
   ```
 
 <!-- BEGIN:convex-agent-rules -->

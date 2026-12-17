@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "convex": {
+      "command": "npx",
+      "args": ["--no-install", "convex", "mcp", "start"]
+    }
+  }
+}
