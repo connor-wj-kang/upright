@@ -1,6 +1,9 @@
-const BEARER_TOKEN_PATTERN = /\bBearer\s+\S+/giu;
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const AUTH_SCHEME_PATTERN = /\b(Bearer|Basic)\s+[^\s&;,"'}]+/giu;
 const SECRET_KV_PATTERN =
-  /\b(authorization|api[_-]?key|passwd|password|secret|token)\s*([:=])\s*[^\s&;,"']+/giu;
+  /(['"]?)\b(authorization|api[_-]?key|passwd|password|secret|token)\1\s*([:=])\s*(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|(?:\b(?:Bearer|Basic)\s+)?["']?[^\s&;,"'}]+)/giu;
 
 type ChildProcessGoneDetails = {
   exitCode: number;
@@ -68,15 +71,23 @@ type CspSession = {
 };
 
 type HardenedWebContents = {
-  on: (
-    event: 'will-navigate',
-    listener: (event: WillNavigateEvent, url: string) => void,
-  ) => unknown;
+  on: {
+    (
+      event: 'will-navigate',
+      listener: (event: WillNavigateEvent, url: string) => void,
+    ): unknown;
+    (
+      event: 'will-redirect',
+      listener: (event: WillNavigateEvent, url: string) => void,
+    ): unknown;
+  };
   setWindowOpenHandler: (handler: () => { action: 'deny' }) => void;
 };
 
 type HardenWebContentsOptions = {
   devServerUrl?: string;
+  platform?: NodeJS.Platform;
+  rendererHtmlPath?: string;
 };
 
 type InstallCrashHandlersOptions = {
@@ -148,12 +159,20 @@ const deriveConvexConnectOrigins = (
   }
 };
 
+const normalizeLocalFilePath = (
+  filePath: string,
+  platform: NodeJS.Platform,
+): string => {
+  const resolved = path.resolve(filePath);
+  return platform === 'win32' ? resolved.toLowerCase() : resolved;
+};
+
 const isAllowedNavigationUrl = (
   navigationUrl: string,
-  devServerUrl: string | undefined,
+  options: HardenWebContentsOptions,
 ): boolean => {
-  const hasDevServer = Boolean(devServerUrl?.trim());
-  const devOrigin = parseHttpOrigin(devServerUrl);
+  const hasDevServer = Boolean(options.devServerUrl?.trim());
+  const devOrigin = parseHttpOrigin(options.devServerUrl);
 
   let parsedTarget: URL;
   try {
@@ -166,7 +185,24 @@ const isAllowedNavigationUrl = (
     return devOrigin !== null && parsedTarget.origin === devOrigin;
   }
 
-  return parsedTarget.protocol === 'file:';
+  const allowedFilePath = options.rendererHtmlPath?.trim();
+  if (
+    !allowedFilePath ||
+    parsedTarget.protocol !== 'file:' ||
+    parsedTarget.hostname !== ''
+  ) {
+    return false;
+  }
+
+  try {
+    const platform = options.platform ?? process.platform;
+    return (
+      normalizeLocalFilePath(fileURLToPath(parsedTarget), platform) ===
+      normalizeLocalFilePath(allowedFilePath, platform)
+    );
+  } catch {
+    return false;
+  }
 };
 
 const shouldApplyCsp = (
@@ -186,8 +222,8 @@ const shouldApplyCsp = (
 
 const redactSecrets = (value: string): string =>
   value
-    .replace(BEARER_TOKEN_PATTERN, 'Bearer [REDACTED]')
-    .replace(SECRET_KV_PATTERN, '$1$2[REDACTED]');
+    .replace(AUTH_SCHEME_PATTERN, '$1 [REDACTED]')
+    .replace(SECRET_KV_PATTERN, '$1$2$1$3[REDACTED]');
 
 const serializeError = (error: unknown): SerializedError => {
   if (error instanceof Error) {
@@ -308,16 +344,22 @@ export const hardenWebContents = (
 ): void => {
   webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
 
-  webContents.on('will-navigate', (event, navigationUrl) => {
+  const blockDisallowedNavigation = (
+    event: WillNavigateEvent,
+    navigationUrl: string,
+  ): void => {
     const targetUrl =
       typeof event.url === 'string' && event.url.length > 0
         ? event.url
         : navigationUrl;
 
-    if (!isAllowedNavigationUrl(targetUrl, options.devServerUrl)) {
+    if (!isAllowedNavigationUrl(targetUrl, options)) {
       event.preventDefault();
     }
-  });
+  };
+
+  webContents.on('will-navigate', blockDisallowedNavigation);
+  webContents.on('will-redirect', blockDisallowedNavigation);
 };
 
 export const installCrashHandlers = ({

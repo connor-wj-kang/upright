@@ -10,10 +10,13 @@ import {
 import { registerSettingsIpc } from './main/settings-store';
 import { configureUserDataDir } from './main/user-data';
 
-const resolveConvexUrl = (): string | undefined =>
-  process.env.VITE_CONVEX_URL?.trim() ||
-  import.meta.env.VITE_CONVEX_URL?.trim() ||
-  undefined;
+const resolveConvexUrl = (): string | undefined => {
+  const buildConvexUrl = import.meta.env.VITE_CONVEX_URL?.trim() || undefined;
+  if (app.isPackaged) {
+    return buildConvexUrl;
+  }
+  return process.env.VITE_CONVEX_URL?.trim() || buildConvexUrl;
+};
 
 const createWindow = async () => {
   const mainWindow = new BrowserWindow({
@@ -27,17 +30,21 @@ const createWindow = async () => {
     width: 800,
   });
 
+  const rendererHtmlPath = path.join(
+    __dirname,
+    `../renderer/${MAIN_WINDOW_VITE_NAME}/index.html`,
+  );
+
   hardenWebContents(mainWindow.webContents, {
     devServerUrl: MAIN_WINDOW_VITE_DEV_SERVER_URL,
+    rendererHtmlPath,
   });
 
   if (MAIN_WINDOW_VITE_DEV_SERVER_URL) {
     mainWindow.webContents.openDevTools();
     await mainWindow.loadURL(MAIN_WINDOW_VITE_DEV_SERVER_URL);
   } else {
-    await mainWindow.loadFile(
-      path.join(__dirname, `../renderer/${MAIN_WINDOW_VITE_NAME}/index.html`),
-    );
+    await mainWindow.loadFile(rendererHtmlPath);
   }
 };
 

@@ -78,6 +78,7 @@ describe('check-protected-paths helpers', () => {
       '.dependency-cruiser.mts',
       'knip.config.ts',
       'forge.config.mts',
+      'scripts/check-protected-paths.mjs',
       'src/components/ui/**',
       'src/routeTree.gen.ts',
       'convex/_generated/**',
@@ -113,6 +114,7 @@ describe('check-protected-paths helpers', () => {
       '.dependency-cruiser.mts',
       'knip.config.ts',
       'forge.config.mts',
+      'scripts/check-protected-paths.mjs',
       'src/components/ui/button.tsx',
       'src/components/ui/nested/item.tsx',
       'src/routeTree.gen.ts',
@@ -138,7 +140,7 @@ describe('check-protected-paths helpers', () => {
       'convex/_generated_backup/api.ts',
       '.github-extra/workflows/ci.yml',
       '.agents-notes/readme.md',
-      'scripts/check-protected-paths.mjs',
+      'scripts/verify.mjs',
       'messages/en.json',
     ];
 
@@ -435,6 +437,25 @@ describe('check-protected-paths CLI', () => {
       const divergedPayload = JSON.parse(divergedResult.stdout) as JsonOutput;
       expect(divergedPayload.status).toBe('clean');
       expect(divergedPayload.matchedPaths).toEqual([]);
+
+      runGit(tempDir, ['checkout', 'main']);
+      fs.writeFileSync(path.join(tempDir, 'AGENTS.md'), '# Agents\n', 'utf8');
+      runGit(tempDir, ['add', 'AGENTS.md']);
+      runGit(tempDir, ['commit', '-m', 'docs: add AGENTS.md']);
+      const beforeRenameSha = runGit(tempDir, ['rev-parse', 'HEAD']);
+
+      runGit(tempDir, ['mv', 'AGENTS.md', 'docs-moved.md']);
+      runGit(tempDir, ['commit', '-m', 'chore: rename AGENTS.md']);
+      const afterRenameSha = runGit(tempDir, ['rev-parse', 'HEAD']);
+
+      const renameResult = runCli({
+        args: ['--base', beforeRenameSha, '--head', afterRenameSha, '--json'],
+        cwd: tempDir,
+      });
+      expect(renameResult.status).toBe(1);
+      const renamePayload = JSON.parse(renameResult.stdout) as JsonOutput;
+      expect(renamePayload.status).toBe('blocked');
+      expect(renamePayload.matchedPaths).toEqual(['AGENTS.md']);
 
       const badRefResult = runCli({
         args: ['--base', 'nonexistent-ref', '--head', 'HEAD', '--json'],

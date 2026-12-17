@@ -17,6 +17,7 @@ export const PROTECTED_PATH_PATTERNS = [
   '.dependency-cruiser.mts',
   'knip.config.ts',
   'forge.config.mts',
+  'scripts/check-protected-paths.mjs',
   'src/components/ui/**',
   'src/routeTree.gen.ts',
   'convex/_generated/**',
@@ -221,7 +222,15 @@ const getChangedFilesFromGit = ({ base, head }) => {
     mergeBaseResult.status === 0 ? [`${base}...${head}`] : [base, head];
   const result = spawnSync(
     'git',
-    ['-c', 'core.quotepath=false', 'diff', '--name-only', ...diffRange, '--'],
+    [
+      '-c',
+      'core.quotepath=false',
+      'diff',
+      '--no-renames',
+      '--name-only',
+      ...diffRange,
+      '--',
+    ],
     {
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'pipe'],
