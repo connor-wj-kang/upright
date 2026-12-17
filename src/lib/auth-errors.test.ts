@@ -1,4 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+import { syncParaglideLocale } from '@/hooks/use-locale';
 
 import {
   formatChangePasswordError,
@@ -7,6 +9,15 @@ import {
 } from './auth-errors';
 
 describe('auth error formatters', () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    syncParaglideLocale('en');
+  });
+
+  afterEach(() => {
+    syncParaglideLocale('en');
+  });
+
   it('formats sign-in errors', () => {
     expect(formatSignInError({ error: 'INVALID_CREDENTIALS' })).toBe(
       'Incorrect username or password.',
@@ -37,6 +48,20 @@ describe('auth error formatters', () => {
     );
     expect(formatChangePasswordError({ error: 'NOT_LOGGED_IN' })).toBe(
       'Your session has ended. Sign in again to change your password.',
+    );
+  });
+
+  it('formats errors in zh-CN when switched to Simplified Chinese', () => {
+    syncParaglideLocale('zh-CN');
+
+    expect(formatSignInError({ error: 'INVALID_CREDENTIALS' })).toBe(
+      '用户名或密码错误。',
+    );
+    expect(
+      formatSignUpError({ error: 'PASSWORD_TOO_SHORT', minimumLength: 12 }),
+    ).toBe('密码至少需要 12 个字符。');
+    expect(formatChangePasswordError({ error: 'INVALID_CREDENTIALS' })).toBe(
+      '当前密码不正确。',
     );
   });
 });

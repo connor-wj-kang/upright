@@ -15,27 +15,45 @@ import {
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { formatChangePasswordError } from '@/lib/auth-errors';
+import { useLocale } from '@/hooks/use-locale';
+import {
+  type ChangePasswordUserError,
+  formatChangePasswordError,
+} from '@/lib/auth-errors';
 import { isConvexConfigured } from '@/lib/convex';
+import { m } from '@/paraglide/messages';
+
+type PasswordErrorState =
+  | { error: ChangePasswordUserError; kind: 'userError' }
+  | { kind: 'unexpected' };
 
 const ChangePasswordForm = () => {
+  useLocale();
   const user = useQuery(api.users.current);
   const changePassword = useMutation(api.auth.changePassword);
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [signOutOtherSessions, setSignOutOtherSessions] = useState(false);
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState<null | string>(null);
-  const [savedMessage, setSavedMessage] = useState<null | string>(null);
+  const [passwordError, setPasswordError] = useState<null | PasswordErrorState>(
+    null,
+  );
+  const [saved, setSaved] = useState(false);
 
   if (!user) {
     return null;
   }
 
+  const error = passwordError
+    ? passwordError.kind === 'userError'
+      ? formatChangePasswordError(passwordError.error)
+      : m.auth_error_unexpected()
+    : null;
+
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    setError(null);
-    setSavedMessage(null);
+    setPasswordError(null);
+    setSaved(false);
     setPending(true);
 
     try {
@@ -49,13 +67,13 @@ const ChangePasswordForm = () => {
         setCurrentPassword('');
         setNewPassword('');
         setSignOutOtherSessions(false);
-        setSavedMessage('Password updated.');
+        setSaved(true);
       } else {
-        setError(formatChangePasswordError(result.userError));
+        setPasswordError({ error: result.userError, kind: 'userError' });
       }
     } catch (cause) {
       console.error('Password change failed:', cause);
-      setError('Something went wrong. Please try again.');
+      setPasswordError({ kind: 'unexpected' });
     } finally {
       setPending(false);
     }
@@ -64,11 +82,11 @@ const ChangePasswordForm = () => {
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-xl">Account password</CardTitle>
+        <CardTitle className="text-xl">{m.password_title()}</CardTitle>
         <CardDescription>
           {user.username
-            ? `Update the Convex Auth password for @${user.username}.`
-            : 'Update your Convex Auth password.'}
+            ? m.password_description_user({ username: user.username })
+            : m.password_description_default()}
         </CardDescription>
       </CardHeader>
 
@@ -88,7 +106,9 @@ const ChangePasswordForm = () => {
           />
 
           <div className="flex flex-col gap-2">
-            <Label htmlFor="current-password">Current password</Label>
+            <Label htmlFor="current-password">
+              {m.password_current_label()}
+            </Label>
             <Input
               aria-invalid={error !== null}
               autoComplete="current-password"
@@ -96,8 +116,8 @@ const ChangePasswordForm = () => {
               id="current-password"
               name="current-password"
               onChange={(event) => {
-                setError(null);
-                setSavedMessage(null);
+                setPasswordError(null);
+                setSaved(false);
                 setCurrentPassword(event.target.value);
               }}
               required
@@ -107,7 +127,7 @@ const ChangePasswordForm = () => {
           </div>
 
           <div className="flex flex-col gap-2">
-            <Label htmlFor="new-password">New password</Label>
+            <Label htmlFor="new-password">{m.password_new_label()}</Label>
             <Input
               aria-invalid={error !== null}
               autoComplete="new-password"
@@ -116,11 +136,13 @@ const ChangePasswordForm = () => {
               minLength={DEFAULT_MIN_PASSWORD_LENGTH}
               name="new-password"
               onChange={(event) => {
-                setError(null);
-                setSavedMessage(null);
+                setPasswordError(null);
+                setSaved(false);
                 setNewPassword(event.target.value);
               }}
-              placeholder={`At least ${DEFAULT_MIN_PASSWORD_LENGTH} characters`}
+              placeholder={m.auth_password_min_placeholder({
+                minLength: DEFAULT_MIN_PASSWORD_LENGTH,
+              })}
               required
               type="password"
               value={newPassword}
@@ -133,12 +155,12 @@ const ChangePasswordForm = () => {
               disabled={pending}
               id="sign-out-other-sessions"
               onCheckedChange={(checked) => {
-                setSavedMessage(null);
+                setSaved(false);
                 setSignOutOtherSessions(checked);
               }}
             />
             <Label htmlFor="sign-out-other-sessions">
-              Sign out of all other sessions
+              {m.password_sign_out_other_sessions()}
             </Label>
           </div>
 
@@ -160,12 +182,12 @@ const ChangePasswordForm = () => {
                   data-icon="inline-start"
                 />
               ) : null}
-              {pending ? 'Updating password…' : 'Update password'}
+              {pending ? m.password_updating() : m.password_update()}
             </Button>
-            {savedMessage ? (
+            {saved ? (
               <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
                 <CheckCircle2Icon className="size-4 text-primary" />
-                {savedMessage}
+                {m.password_updated()}
               </p>
             ) : null}
           </div>

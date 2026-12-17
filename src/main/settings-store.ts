@@ -21,7 +21,10 @@ const getStore = (): Store<AppSettings> => {
 };
 
 const readSettings = (settingsStore: Store<AppSettings>): AppSettings => {
-  const parsed = settingsSchema.safeParse(settingsStore.store);
+  const parsed = settingsSchema.safeParse({
+    ...defaultSettings,
+    ...settingsStore.store,
+  });
   return parsed.success ? parsed.data : defaultSettings;
 };
 

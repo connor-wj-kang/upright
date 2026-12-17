@@ -1,5 +1,6 @@
 import convexPlugin from '@convex-dev/eslint-plugin';
 import js from '@eslint/js';
+import paraglidePlugin from '@inlang/paraglide-js/eslint';
 import pluginRouter from '@tanstack/eslint-plugin-router';
 import eslintConfigPrettier from 'eslint-config-prettier/flat';
 import { importX } from 'eslint-plugin-import-x';
@@ -17,12 +18,15 @@ export default defineConfig([
   globalIgnores([
     '.vite/',
     '.convex/',
+    '.husky/',
     'out/',
     '.agents/',
     'coverage/',
     'playwright-report/',
+    'project.inlang/cache/',
     'test-results/',
     'convex/_generated/',
+    'src/paraglide/',
     'src/routeTree.gen.ts',
     'src/components/ui/',
   ]),
@@ -38,6 +42,7 @@ export default defineConfig([
     plugins: {
       'import-x': importX,
       'no-comments': noComments,
+      paraglide: paraglidePlugin,
       'prefer-arrow-functions': preferArrowFunctions,
     },
     rules: {
@@ -66,6 +71,10 @@ export default defineConfig([
             'Use a const arrow function and default export it separately (e.g. const fn = () => ...; export default fn;).',
           selector: 'ExportDefaultDeclaration > FunctionDeclaration',
         },
+      ],
+      'paraglide/no-dynamic-message-access': [
+        'error',
+        { messageModuleDirectories: ['paraglide'] },
       ],
       'perfectionist/sort-objects': [
         'error',

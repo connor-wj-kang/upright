@@ -18,11 +18,23 @@ import {
 } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { formatSignInError, formatSignUpError } from '@/lib/auth-errors';
+import { useLocale } from '@/hooks/use-locale';
+import {
+  formatSignInError,
+  formatSignUpError,
+  type SignInUserError,
+  type SignUpUserError,
+} from '@/lib/auth-errors';
+import { m } from '@/paraglide/messages';
+
+type AuthErrorState =
+  | { error: SignInUserError; mode: 'signIn' }
+  | { error: SignUpUserError; mode: 'signUp' };
 
 type AuthMode = 'signIn' | 'signUp';
 
 const AuthCard = () => {
+  useLocale();
   const { pending: signingIn, signIn } = useSignInWithUsernamePassword(
     api.auth,
   );
@@ -32,32 +44,37 @@ const AuthCard = () => {
   const [mode, setMode] = useState<AuthMode>('signIn');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
-  const [error, setError] = useState<null | string>(null);
+  const [authError, setAuthError] = useState<AuthErrorState | null>(null);
 
   const pending = signingIn || signingUp;
   const isSignUp = mode === 'signUp';
+  const error = authError
+    ? authError.mode === 'signUp'
+      ? formatSignUpError(authError.error)
+      : formatSignInError(authError.error)
+    : null;
 
   const handleToggleMode = () => {
     setMode((current) => (current === 'signIn' ? 'signUp' : 'signIn'));
     setPassword('');
-    setError(null);
+    setAuthError(null);
   };
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    setError(null);
+    setAuthError(null);
 
     if (isSignUp) {
       const result = await signUp({ password, username });
       if (result.status === 'error') {
-        setError(formatSignUpError(result.userError));
+        setAuthError({ error: result.userError, mode: 'signUp' });
       }
       return;
     }
 
     const result = await signIn({ password, username });
     if (result.status === 'error') {
-      setError(formatSignInError(result.userError));
+      setAuthError({ error: result.userError, mode: 'signIn' });
     }
   };
 
@@ -65,12 +82,12 @@ const AuthCard = () => {
     <Card>
       <CardHeader>
         <CardTitle className="text-xl">
-          {isSignUp ? 'Create an account' : 'Sign in to Upright'}
+          {isSignUp ? m.auth_sign_up_title() : m.auth_sign_in_title()}
         </CardTitle>
         <CardDescription>
           {isSignUp
-            ? 'Choose a username and password to start syncing tasks with Convex.'
-            : 'Sign in with Convex Auth to access your real-time tasks.'}
+            ? m.auth_sign_up_description()
+            : m.auth_sign_in_description()}
         </CardDescription>
       </CardHeader>
 
@@ -80,7 +97,7 @@ const AuthCard = () => {
           onSubmit={(event) => void handleSubmit(event)}
         >
           <div className="flex flex-col gap-2">
-            <Label htmlFor="username">Username</Label>
+            <Label htmlFor="username">{m.auth_username_label()}</Label>
             <Input
               aria-invalid={error !== null}
               autoComplete="username"
@@ -88,10 +105,10 @@ const AuthCard = () => {
               id="username"
               name="username"
               onChange={(event) => {
-                setError(null);
+                setAuthError(null);
                 setUsername(event.target.value);
               }}
-              placeholder="e.g. alex"
+              placeholder={m.auth_username_placeholder()}
               required
               type="text"
               value={username}
@@ -99,7 +116,7 @@ const AuthCard = () => {
           </div>
 
           <div className="flex flex-col gap-2">
-            <Label htmlFor="password">Password</Label>
+            <Label htmlFor="password">{m.auth_password_label()}</Label>
             <Input
               aria-invalid={error !== null}
               autoComplete={isSignUp ? 'new-password' : 'current-password'}
@@ -108,13 +125,15 @@ const AuthCard = () => {
               minLength={isSignUp ? DEFAULT_MIN_PASSWORD_LENGTH : undefined}
               name="password"
               onChange={(event) => {
-                setError(null);
+                setAuthError(null);
                 setPassword(event.target.value);
               }}
               placeholder={
                 isSignUp
-                  ? `At least ${DEFAULT_MIN_PASSWORD_LENGTH} characters`
-                  : 'Enter your password'
+                  ? m.auth_password_min_placeholder({
+                      minLength: DEFAULT_MIN_PASSWORD_LENGTH,
+                    })
+                  : m.auth_password_enter_placeholder()
               }
               required
               type="password"
@@ -122,8 +141,9 @@ const AuthCard = () => {
             />
             {isSignUp ? (
               <p className="text-xs text-muted-foreground">
-                Use at least {DEFAULT_MIN_PASSWORD_LENGTH} characters and avoid
-                common passwords.
+                {m.auth_password_hint({
+                  minLength: DEFAULT_MIN_PASSWORD_LENGTH,
+                })}
               </p>
             ) : null}
           </div>
@@ -148,11 +168,11 @@ const AuthCard = () => {
               ) : null}
               {isSignUp
                 ? pending
-                  ? 'Creating account…'
-                  : 'Create account'
+                  ? m.auth_creating_account()
+                  : m.auth_create_account()
                 : pending
-                  ? 'Signing in…'
-                  : 'Sign in'}
+                  ? m.auth_signing_in()
+                  : m.auth_sign_in()}
             </Button>
           </div>
         </form>
@@ -160,7 +180,7 @@ const AuthCard = () => {
 
       <CardFooter className="justify-between border-t border-border">
         <span className="text-xs text-muted-foreground">
-          {isSignUp ? 'Already have an account?' : 'New to Upright?'}
+          {isSignUp ? m.auth_already_have_account() : m.auth_new_to_upright()}
         </span>
         <Button
           className="px-0"
@@ -170,7 +190,7 @@ const AuthCard = () => {
           type="button"
           variant="link"
         >
-          {isSignUp ? 'Sign in instead' : 'Create account'}
+          {isSignUp ? m.auth_sign_in_instead() : m.auth_create_account()}
         </Button>
       </CardFooter>
     </Card>

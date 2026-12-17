@@ -153,3 +153,6 @@ playwright-report/
 test-results/
 blob-report/
 playwright/.cache/
+
+# Paraglide / Inlang
+project.inlang/cache/

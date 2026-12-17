@@ -14,14 +14,19 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { useLocale } from '@/hooks/use-locale';
 import { isConvexConfigured } from '@/lib/convex';
+import { m } from '@/paraglide/messages';
 
 const SignedInAccountMenu = () => {
+  useLocale();
   const user = useQuery(api.users.current);
   const { signOut } = useAuthActions();
   const [signingOut, setSigningOut] = useState(false);
 
-  const label = user?.username ? `@${user.username}` : 'Account';
+  const label = user?.username
+    ? `@${user.username}`
+    : m.account_fallback_label();
 
   const handleSignOut = async () => {
     setSigningOut(true);
@@ -45,7 +50,9 @@ const SignedInAccountMenu = () => {
       <DropdownMenuContent align="end">
         <DropdownMenuGroup>
           <DropdownMenuLabel>
-            {user?.username ? `Signed in as @${user.username}` : 'Signed in'}
+            {user?.username
+              ? m.account_signed_in_as({ username: user.username })
+              : m.account_signed_in()}
           </DropdownMenuLabel>
           <DropdownMenuSeparator />
           <DropdownMenuItem
@@ -54,7 +61,7 @@ const SignedInAccountMenu = () => {
             variant="destructive"
           >
             <LogOutIcon />
-            {signingOut ? 'Signing out…' : 'Sign out'}
+            {signingOut ? m.account_signing_out() : m.account_sign_out()}
           </DropdownMenuItem>
         </DropdownMenuGroup>
       </DropdownMenuContent>

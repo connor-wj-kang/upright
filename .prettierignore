@@ -1,12 +1,16 @@
 .vite/
 .convex/
+.husky/_/
 out/
 .agents/
 coverage/
 playwright-report/
+project.inlang/cache/
 test-results/
 convex/_generated/
+CHANGELOG.md
 package-lock.json
 skills-lock.json
+src/paraglide/
 src/routeTree.gen.ts
 src/components/ui/

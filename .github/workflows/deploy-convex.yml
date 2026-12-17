@@ -1,0 +1,71 @@
+name: Deploy Convex
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'convex/**'
+      - 'convex.json'
+      - 'package.json'
+      - 'package-lock.json'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-convex-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy Convex Production
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Check Convex deploy key
+        id: check_key
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          HAS_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY != '' }}
+        run: |
+          if [ "$HAS_DEPLOY_KEY" != "true" ]; then
+            if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+              echo "::error::CONVEX_DEPLOY_KEY secret is not configured. Add it in repository or production environment secrets."
+              exit 1
+            fi
+            echo "::notice::CONVEX_DEPLOY_KEY secret is not configured; skipping Convex deployment."
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout repository
+        if: steps.check_key.outputs.configured == 'true'
+        uses: actions/checkout@v6
+
+      - name: Setup Node.js
+        if: steps.check_key.outputs.configured == 'true'
+        uses: actions/setup-node@v6
+        with:
+          cache: npm
+          node-version-file: .nvmrc
+
+      - name: Install dependencies
+        if: steps.check_key.outputs.configured == 'true'
+        run: npm ci
+
+      - name: Typecheck Convex backend
+        if: steps.check_key.outputs.configured == 'true'
+        run: npm run typecheck
+
+      - name: Run Convex backend tests
+        if: steps.check_key.outputs.configured == 'true'
+        run: npm run test:convex
+
+      - name: Deploy to Convex
+        if: steps.check_key.outputs.configured == 'true'
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
+        run: npx convex deploy --typecheck enable --message "GitHub Actions deploy (${GITHUB_SHA})"
