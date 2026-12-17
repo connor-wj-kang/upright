@@ -36,6 +36,7 @@ export default defineConfig({
   test: {
     coverage: {
       exclude: [
+        '**/*.d.ts',
         '**/*.test.{ts,tsx}',
         '**/test.setup.ts',
         'convex/_generated/**',
@@ -45,7 +46,14 @@ export default defineConfig({
         'src/routeTree.gen.ts',
         'src/test/**',
       ],
+      include: ['src/**/*.{ts,tsx}', 'convex/**/*.ts'],
       provider: 'v8',
+      thresholds: {
+        branches: 55,
+        functions: 48,
+        lines: 55,
+        statements: 57,
+      },
     },
     exclude: [
       ...configDefaults.exclude,
@@ -74,6 +82,14 @@ export default defineConfig({
       },
       {
         extends: true,
+        test: {
+          environment: 'node',
+          include: ['src/main/**/*.test.ts', 'src/preload*.test.ts'],
+          name: 'main',
+        },
+      },
+      {
+        extends: true,
         plugins: [
           paraglideVitePlugin({
             project: './project.inlang',
@@ -85,6 +101,11 @@ export default defineConfig({
         ],
         test: {
           environment: 'jsdom',
+          exclude: [
+            ...configDefaults.exclude,
+            'src/main/**/*.test.ts',
+            'src/preload*.test.ts',
+          ],
           include: ['src/**/*.test.{ts,tsx}'],
           name: 'renderer',
           setupFiles: ['./src/test/setup.ts'],

@@ -96,4 +96,43 @@ test.describe('Upright Electron app', () => {
     );
     await expect(restartedPage.getByText('欢迎，小陈')).toBeVisible();
   });
+
+  test('switches theme in settings and persists it across app restarts', async ({
+    electronApp,
+    launchElectron,
+    page,
+    userDataDir,
+  }) => {
+    await page.getByRole('link', { exact: true, name: 'Settings' }).click();
+
+    await page.getByRole('combobox', { name: 'Theme' }).click();
+    await page.getByRole('option', { name: 'Dark' }).click();
+    await page.getByRole('button', { name: 'Save settings' }).click();
+
+    await expect(
+      page.getByText('Settings saved to electron-store.'),
+    ).toBeVisible();
+    await expect(page.locator('html')).toHaveClass(/\bdark\b/);
+
+    await page.getByRole('link', { name: 'Home' }).click();
+    await expect(page.getByText('Dark', { exact: true })).toBeVisible();
+
+    await electronApp.close();
+
+    const restartedApp = await launchElectron(userDataDir);
+    const restartedPage = await restartedApp.firstWindow();
+    await restartedPage.waitForLoadState('domcontentloaded');
+
+    await expect(restartedPage.locator('html')).toHaveClass(/\bdark\b/);
+    await expect(
+      restartedPage.getByText('Dark', { exact: true }),
+    ).toBeVisible();
+
+    await restartedPage
+      .getByRole('link', { exact: true, name: 'Settings' })
+      .click();
+    await expect(
+      restartedPage.getByRole('combobox', { name: 'Theme' }),
+    ).toContainText('Dark');
+  });
 });
