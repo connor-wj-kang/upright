@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
+import type { Id } from './_generated/dataModel';
+
 import { api } from './_generated/api';
 import { createConvexTest, signUpTestUser } from './test.setup';
 
@@ -35,6 +37,20 @@ describe('users and auth', () => {
     await asUser.mutation(api.auth.signOut, {
       refreshToken: tokens.refreshToken,
     });
+    expect(await asUser.query(api.users.current)).toBeNull();
+  });
+
+  it('returns null when the signed-in user document is missing', async () => {
+    const t = createConvexTest();
+    const { asUser, tokens } = await signUpTestUser(t, {
+      password: 'correct-horse-battery-staple',
+      username: 'ghost',
+    });
+
+    await t.run(async (ctx) => {
+      await ctx.db.delete('users', tokens.userId as Id<'users'>);
+    });
+
     expect(await asUser.query(api.users.current)).toBeNull();
   });
 });

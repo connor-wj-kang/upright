@@ -7,11 +7,24 @@ import { createConvexTest, signUpTestUser } from './test.setup';
 describe('tasks', () => {
   it('returns an empty list and rejects writes when unauthenticated', async () => {
     const t = createConvexTest();
+    const { asUser } = await signUpTestUser(t, {
+      password: 'correct-horse-battery-staple',
+      username: 'owner',
+    });
+    const existingTaskId = await asUser.mutation(api.tasks.create, {
+      text: 'Existing task',
+    });
 
     expect(await t.query(api.tasks.list)).toEqual([]);
     await expect(
       t.mutation(api.tasks.create, { text: 'Buy milk' }),
     ).rejects.toThrow(TASK_ERROR_CODES.unauthenticatedCreate);
+    await expect(
+      t.mutation(api.tasks.toggle, { id: existingTaskId }),
+    ).rejects.toThrow(TASK_ERROR_CODES.unauthenticatedUpdate);
+    await expect(
+      t.mutation(api.tasks.remove, { id: existingTaskId }),
+    ).rejects.toThrow(TASK_ERROR_CODES.unauthenticatedDelete);
   });
 
   it('creates, lists, toggles, and removes tasks for the signed-in user', async () => {
@@ -51,6 +64,13 @@ describe('tasks', () => {
     const afterRemove = await asUser.query(api.tasks.list);
     expect(afterRemove).toHaveLength(1);
     expect(afterRemove[0]._id).toBe(firstId);
+
+    await expect(
+      asUser.mutation(api.tasks.toggle, { id: secondId }),
+    ).rejects.toThrow(TASK_ERROR_CODES.notFound);
+    await expect(
+      asUser.mutation(api.tasks.remove, { id: secondId }),
+    ).rejects.toThrow(TASK_ERROR_CODES.notFound);
   });
 
   it('validates task title length', async () => {

@@ -7,8 +7,6 @@ export default defineConfig({
   retries: process.env.CI ? 2 : 0,
   testDir: './e2e',
   timeout: 30_000,
-  use: {
-    trace: 'on-first-retry',
-  },
+  // WHY: Playwright ignores use.trace for _electron.launch(), so tracing is managed explicitly in e2e/fixtures.ts.
   workers: 1,
 });
