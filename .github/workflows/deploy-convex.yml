@@ -23,49 +23,36 @@ jobs:
     name: Deploy Convex Production
     runs-on: ubuntu-latest
     environment: production
+    timeout-minutes: 10
     steps:
-      - name: Check Convex deploy key
-        id: check_key
+      - name: Verify Convex deploy key
         env:
-          EVENT_NAME: ${{ github.event_name }}
           HAS_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY != '' }}
         run: |
           if [ "$HAS_DEPLOY_KEY" != "true" ]; then
-            if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
-              echo "::error::CONVEX_DEPLOY_KEY secret is not configured. Add it in repository or production environment secrets."
-              exit 1
-            fi
-            echo "::notice::CONVEX_DEPLOY_KEY secret is not configured; skipping Convex deployment."
-            echo "configured=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "configured=true" >> "$GITHUB_OUTPUT"
+            echo "::error::CONVEX_DEPLOY_KEY secret is not configured. Add it in repository or production environment secrets."
+            exit 1
           fi
 
       - name: Checkout repository
-        if: steps.check_key.outputs.configured == 'true'
         uses: actions/checkout@v6
 
       - name: Setup Node.js
-        if: steps.check_key.outputs.configured == 'true'
         uses: actions/setup-node@v6
         with:
           cache: npm
           node-version-file: .nvmrc
 
       - name: Install dependencies
-        if: steps.check_key.outputs.configured == 'true'
         run: npm ci
 
       - name: Typecheck Convex backend
-        if: steps.check_key.outputs.configured == 'true'
-        run: npm run typecheck
+        run: npm run typecheck:convex
 
       - name: Run Convex backend tests
-        if: steps.check_key.outputs.configured == 'true'
         run: npm run test:convex
 
       - name: Deploy to Convex
-        if: steps.check_key.outputs.configured == 'true'
         env:
           CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
         run: npx convex deploy --typecheck enable --message "GitHub Actions deploy (${GITHUB_SHA})"
