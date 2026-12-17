@@ -19,7 +19,7 @@ import { m } from '@/paraglide/messages';
 import { useAppStore } from '@/stores/use-app-store';
 
 const HomePage = () => {
-  useLocale();
+  const { locale, t } = useLocale();
   const count = useAppStore((state) => state.count);
   const settings = useAppStore((state) => state.settings);
   const increment = useAppStore((state) => state.increment);
@@ -32,15 +32,15 @@ const HomePage = () => {
       <Card size="sm">
         <CardHeader>
           <CardTitle className="text-lg">
-            {m.home_welcome({ displayName: settings.displayName })}
+            {t(m.home_welcome, { displayName: settings.displayName })}
           </CardTitle>
           <CardDescription>
             <ParaglideMessage
               inputs={{
                 notifications: settings.notificationsEnabled
-                  ? m.home_notifications_on()
-                  : m.home_notifications_off(),
-                theme: getThemeLabel(settings.theme),
+                  ? t(m.home_notifications_on)
+                  : t(m.home_notifications_off),
+                theme: getThemeLabel(settings.theme, locale),
               }}
               markup={{
                 value: ({ children }) => (
@@ -50,6 +50,7 @@ const HomePage = () => {
                 ),
               }}
               message={m.home_summary}
+              options={{ locale }}
             />
           </CardDescription>
         </CardHeader>
@@ -58,7 +59,7 @@ const HomePage = () => {
           <div className="flex items-center justify-between gap-4 rounded-3xl bg-muted/60 px-4 py-3">
             <div className="flex flex-col">
               <span className="text-xs text-muted-foreground">
-                {m.home_counter_label()}
+                {t(m.home_counter_label)}
               </span>
               <span className="text-lg font-semibold tabular-nums">
                 {count}
@@ -67,7 +68,7 @@ const HomePage = () => {
             <div className="flex items-center gap-2">
               <Button onClick={increment} size="sm" type="button">
                 <PlusIcon data-icon="inline-start" />
-                {m.home_counter_increment()}
+                {t(m.home_counter_increment)}
               </Button>
               <Button
                 onClick={resetCount}
@@ -76,7 +77,7 @@ const HomePage = () => {
                 variant="outline"
               >
                 <RotateCcwIcon data-icon="inline-start" />
-                {m.home_counter_reset()}
+                {t(m.home_counter_reset)}
               </Button>
             </div>
           </div>
@@ -88,7 +89,7 @@ const HomePage = () => {
             to="/settings"
           >
             <SettingsIcon data-icon="inline-start" />
-            {m.home_manage_settings()}
+            {t(m.home_manage_settings)}
           </Link>
         </CardFooter>
       </Card>

@@ -11,14 +11,14 @@ import { m } from '@/paraglide/messages';
 import { useAppStore } from '@/stores/use-app-store';
 
 const RootLayout = () => {
-  useLocale();
+  const { t } = useLocale();
 
   return (
     <div className="min-h-screen bg-background text-foreground">
       <header className="border-b border-border bg-card/80 backdrop-blur-sm">
         <div className="mx-auto flex max-w-2xl items-center justify-between px-6 py-4">
           <span className="font-heading text-base font-semibold tracking-tight">
-            {m.app_title()}
+            {t(m.app_title)}
           </span>
           <div className="flex items-center gap-2">
             <nav className="flex items-center gap-2">
@@ -37,7 +37,7 @@ const RootLayout = () => {
                 to="/"
               >
                 <HomeIcon data-icon="inline-start" />
-                {m.nav_home()}
+                {t(m.nav_home)}
               </Link>
               <Link
                 activeProps={{
@@ -53,7 +53,7 @@ const RootLayout = () => {
                 to="/settings"
               >
                 <SettingsIcon data-icon="inline-start" />
-                {m.nav_settings()}
+                {t(m.nav_settings)}
               </Link>
             </nav>
             <AccountMenu />

@@ -13,13 +13,13 @@ import { m } from '@/paraglide/messages';
 import { localeSchema } from '@/shared/settings';
 
 const LanguageToggle = () => {
-  const { locale, locales, setLocale } = useLocale();
+  const { locale, locales, setLocale, t } = useLocale();
 
   return (
     <DropdownMenu>
       <DropdownMenuTrigger render={<Button size="icon-sm" variant="outline" />}>
         <LanguagesIcon />
-        <span className="sr-only">{m.language_toggle_label()}</span>
+        <span className="sr-only">{t(m.language_toggle_label)}</span>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         <DropdownMenuRadioGroup

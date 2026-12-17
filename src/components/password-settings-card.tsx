@@ -28,7 +28,7 @@ type PasswordErrorState =
   | { kind: 'unexpected' };
 
 const ChangePasswordForm = () => {
-  useLocale();
+  const { locale, t } = useLocale();
   const user = useQuery(api.users.current);
   const changePassword = useMutation(api.auth.changePassword);
   const [currentPassword, setCurrentPassword] = useState('');
@@ -46,8 +46,8 @@ const ChangePasswordForm = () => {
 
   const error = passwordError
     ? passwordError.kind === 'userError'
-      ? formatChangePasswordError(passwordError.error)
-      : m.auth_error_unexpected()
+      ? formatChangePasswordError(passwordError.error, locale)
+      : t(m.auth_error_unexpected)
     : null;
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
@@ -82,11 +82,11 @@ const ChangePasswordForm = () => {
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-xl">{m.password_title()}</CardTitle>
+        <CardTitle className="text-xl">{t(m.password_title)}</CardTitle>
         <CardDescription>
           {user.username
-            ? m.password_description_user({ username: user.username })
-            : m.password_description_default()}
+            ? t(m.password_description_user, { username: user.username })
+            : t(m.password_description_default)}
         </CardDescription>
       </CardHeader>
 
@@ -107,7 +107,7 @@ const ChangePasswordForm = () => {
 
           <div className="flex flex-col gap-2">
             <Label htmlFor="current-password">
-              {m.password_current_label()}
+              {t(m.password_current_label)}
             </Label>
             <Input
               aria-invalid={error !== null}
@@ -127,7 +127,7 @@ const ChangePasswordForm = () => {
           </div>
 
           <div className="flex flex-col gap-2">
-            <Label htmlFor="new-password">{m.password_new_label()}</Label>
+            <Label htmlFor="new-password">{t(m.password_new_label)}</Label>
             <Input
               aria-invalid={error !== null}
               autoComplete="new-password"
@@ -140,7 +140,7 @@ const ChangePasswordForm = () => {
                 setSaved(false);
                 setNewPassword(event.target.value);
               }}
-              placeholder={m.auth_password_min_placeholder({
+              placeholder={t(m.auth_password_min_placeholder, {
                 minLength: DEFAULT_MIN_PASSWORD_LENGTH,
               })}
               required
@@ -160,7 +160,7 @@ const ChangePasswordForm = () => {
               }}
             />
             <Label htmlFor="sign-out-other-sessions">
-              {m.password_sign_out_other_sessions()}
+              {t(m.password_sign_out_other_sessions)}
             </Label>
           </div>
 
@@ -182,12 +182,12 @@ const ChangePasswordForm = () => {
                   data-icon="inline-start"
                 />
               ) : null}
-              {pending ? m.password_updating() : m.password_update()}
+              {pending ? t(m.password_updating) : t(m.password_update)}
             </Button>
             {saved ? (
               <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
                 <CheckCircle2Icon className="size-4 text-primary" />
-                {m.password_updated()}
+                {t(m.password_updated)}
               </p>
             ) : null}
           </div>

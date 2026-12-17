@@ -19,14 +19,14 @@ import { isConvexConfigured } from '@/lib/convex';
 import { m } from '@/paraglide/messages';
 
 const SignedInAccountMenu = () => {
-  useLocale();
+  const { t } = useLocale();
   const user = useQuery(api.users.current);
   const { signOut } = useAuthActions();
   const [signingOut, setSigningOut] = useState(false);
 
   const label = user?.username
     ? `@${user.username}`
-    : m.account_fallback_label();
+    : t(m.account_fallback_label);
 
   const handleSignOut = async () => {
     setSigningOut(true);
@@ -51,8 +51,8 @@ const SignedInAccountMenu = () => {
         <DropdownMenuGroup>
           <DropdownMenuLabel>
             {user?.username
-              ? m.account_signed_in_as({ username: user.username })
-              : m.account_signed_in()}
+              ? t(m.account_signed_in_as, { username: user.username })
+              : t(m.account_signed_in)}
           </DropdownMenuLabel>
           <DropdownMenuSeparator />
           <DropdownMenuItem
@@ -61,7 +61,7 @@ const SignedInAccountMenu = () => {
             variant="destructive"
           >
             <LogOutIcon />
-            {signingOut ? m.account_signing_out() : m.account_sign_out()}
+            {signingOut ? t(m.account_signing_out) : t(m.account_sign_out)}
           </DropdownMenuItem>
         </DropdownMenuGroup>
       </DropdownMenuContent>

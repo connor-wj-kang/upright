@@ -34,7 +34,7 @@ type AuthErrorState =
 type AuthMode = 'signIn' | 'signUp';
 
 const AuthCard = () => {
-  useLocale();
+  const { locale, t } = useLocale();
   const { pending: signingIn, signIn } = useSignInWithUsernamePassword(
     api.auth,
   );
@@ -50,8 +50,8 @@ const AuthCard = () => {
   const isSignUp = mode === 'signUp';
   const error = authError
     ? authError.mode === 'signUp'
-      ? formatSignUpError(authError.error)
-      : formatSignInError(authError.error)
+      ? formatSignUpError(authError.error, locale)
+      : formatSignInError(authError.error, locale)
     : null;
 
   const handleToggleMode = () => {
@@ -82,12 +82,12 @@ const AuthCard = () => {
     <Card>
       <CardHeader>
         <CardTitle className="text-xl">
-          {isSignUp ? m.auth_sign_up_title() : m.auth_sign_in_title()}
+          {isSignUp ? t(m.auth_sign_up_title) : t(m.auth_sign_in_title)}
         </CardTitle>
         <CardDescription>
           {isSignUp
-            ? m.auth_sign_up_description()
-            : m.auth_sign_in_description()}
+            ? t(m.auth_sign_up_description)
+            : t(m.auth_sign_in_description)}
         </CardDescription>
       </CardHeader>
 
@@ -97,7 +97,7 @@ const AuthCard = () => {
           onSubmit={(event) => void handleSubmit(event)}
         >
           <div className="flex flex-col gap-2">
-            <Label htmlFor="username">{m.auth_username_label()}</Label>
+            <Label htmlFor="username">{t(m.auth_username_label)}</Label>
             <Input
               aria-invalid={error !== null}
               autoComplete="username"
@@ -108,7 +108,7 @@ const AuthCard = () => {
                 setAuthError(null);
                 setUsername(event.target.value);
               }}
-              placeholder={m.auth_username_placeholder()}
+              placeholder={t(m.auth_username_placeholder)}
               required
               type="text"
               value={username}
@@ -116,7 +116,7 @@ const AuthCard = () => {
           </div>
 
           <div className="flex flex-col gap-2">
-            <Label htmlFor="password">{m.auth_password_label()}</Label>
+            <Label htmlFor="password">{t(m.auth_password_label)}</Label>
             <Input
               aria-invalid={error !== null}
               autoComplete={isSignUp ? 'new-password' : 'current-password'}
@@ -130,10 +130,10 @@ const AuthCard = () => {
               }}
               placeholder={
                 isSignUp
-                  ? m.auth_password_min_placeholder({
+                  ? t(m.auth_password_min_placeholder, {
                       minLength: DEFAULT_MIN_PASSWORD_LENGTH,
                     })
-                  : m.auth_password_enter_placeholder()
+                  : t(m.auth_password_enter_placeholder)
               }
               required
               type="password"
@@ -141,7 +141,7 @@ const AuthCard = () => {
             />
             {isSignUp ? (
               <p className="text-xs text-muted-foreground">
-                {m.auth_password_hint({
+                {t(m.auth_password_hint, {
                   minLength: DEFAULT_MIN_PASSWORD_LENGTH,
                 })}
               </p>
@@ -168,11 +168,11 @@ const AuthCard = () => {
               ) : null}
               {isSignUp
                 ? pending
-                  ? m.auth_creating_account()
-                  : m.auth_create_account()
+                  ? t(m.auth_creating_account)
+                  : t(m.auth_create_account)
                 : pending
-                  ? m.auth_signing_in()
-                  : m.auth_sign_in()}
+                  ? t(m.auth_signing_in)
+                  : t(m.auth_sign_in)}
             </Button>
           </div>
         </form>
@@ -180,7 +180,7 @@ const AuthCard = () => {
 
       <CardFooter className="justify-between border-t border-border">
         <span className="text-xs text-muted-foreground">
-          {isSignUp ? m.auth_already_have_account() : m.auth_new_to_upright()}
+          {isSignUp ? t(m.auth_already_have_account) : t(m.auth_new_to_upright)}
         </span>
         <Button
           className="px-0"
@@ -190,7 +190,7 @@ const AuthCard = () => {
           type="button"
           variant="link"
         >
-          {isSignUp ? m.auth_sign_in_instead() : m.auth_create_account()}
+          {isSignUp ? t(m.auth_sign_in_instead) : t(m.auth_create_account)}
         </Button>
       </CardFooter>
     </Card>

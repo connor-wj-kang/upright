@@ -40,7 +40,7 @@ import { useAppStore } from '@/stores/use-app-store';
 const THEME_VALUES: readonly Theme[] = ['system', 'light', 'dark'];
 
 const SettingsPage = () => {
-  const { locales } = useLocale();
+  const { locale, locales, t } = useLocale();
   const settings = useAppStore((state) => state.settings);
   const saveSettings = useAppStore((state) => state.saveSettings);
   const [saved, setSaved] = useState(false);
@@ -54,7 +54,7 @@ const SettingsPage = () => {
 
   const themeItems: Array<{ label: string; value: Theme }> = THEME_VALUES.map(
     (value) => ({
-      label: getThemeLabel(value),
+      label: getThemeLabel(value, locale),
       value,
     }),
   );
@@ -87,8 +87,8 @@ const SettingsPage = () => {
     <div className="flex flex-col gap-6">
       <Card>
         <CardHeader>
-          <CardTitle className="text-xl">{m.settings_title()}</CardTitle>
-          <CardDescription>{m.settings_description()}</CardDescription>
+          <CardTitle className="text-xl">{t(m.settings_title)}</CardTitle>
+          <CardDescription>{t(m.settings_description)}</CardDescription>
         </CardHeader>
 
         <CardContent>
@@ -106,7 +106,7 @@ const SettingsPage = () => {
                 return (
                   <div className="flex flex-col gap-2">
                     <Label htmlFor={field.name}>
-                      {m.settings_display_name_label()}
+                      {t(m.settings_display_name_label)}
                     </Label>
                     <Input
                       aria-invalid={hasErrors}
@@ -124,7 +124,10 @@ const SettingsPage = () => {
                         {field.state.meta.errors
                           .map((error) =>
                             error?.message
-                              ? formatSettingsValidationError(error.message)
+                              ? formatSettingsValidationError(
+                                  error.message,
+                                  locale,
+                                )
                               : undefined,
                           )
                           .filter(Boolean)
@@ -141,7 +144,7 @@ const SettingsPage = () => {
                 {(field) => (
                   <div className="flex flex-col gap-2">
                     <Label htmlFor={field.name}>
-                      {m.settings_language_label()}
+                      {t(m.settings_language_label)}
                     </Label>
                     <Select
                       items={localeItems}
@@ -159,7 +162,7 @@ const SettingsPage = () => {
                         onBlur={field.handleBlur}
                       >
                         <SelectValue
-                          placeholder={m.settings_language_placeholder()}
+                          placeholder={t(m.settings_language_placeholder)}
                         />
                       </SelectTrigger>
                       <SelectContent>
@@ -180,7 +183,7 @@ const SettingsPage = () => {
                 {(field) => (
                   <div className="flex flex-col gap-2">
                     <Label htmlFor={field.name}>
-                      {m.settings_theme_label()}
+                      {t(m.settings_theme_label)}
                     </Label>
                     <Select
                       items={themeItems}
@@ -198,7 +201,7 @@ const SettingsPage = () => {
                         onBlur={field.handleBlur}
                       >
                         <SelectValue
-                          placeholder={m.settings_theme_placeholder()}
+                          placeholder={t(m.settings_theme_placeholder)}
                         />
                       </SelectTrigger>
                       <SelectContent>
@@ -230,7 +233,7 @@ const SettingsPage = () => {
                     }}
                   />
                   <Label htmlFor={field.name}>
-                    {m.settings_notifications_label()}
+                    {t(m.settings_notifications_label)}
                   </Label>
                 </div>
               )}
@@ -242,12 +245,12 @@ const SettingsPage = () => {
               {([canSubmit, isSubmitting]) => (
                 <div className="flex items-center gap-3 pt-1">
                   <Button disabled={!canSubmit || isSubmitting} type="submit">
-                    {isSubmitting ? m.settings_saving() : m.settings_save()}
+                    {isSubmitting ? t(m.settings_saving) : t(m.settings_save)}
                   </Button>
                   {saved && (
                     <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
                       <CheckCircle2Icon className="size-4 text-primary" />
-                      {m.settings_saved()}
+                      {t(m.settings_saved)}
                     </p>
                   )}
                 </div>
