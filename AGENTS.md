@@ -42,6 +42,7 @@ When designing, writing, auditing, or debugging Convex backend code in `convex/`
 - **Backend & Auth**: Convex (`convex/`) + Convex Auth v2 (`@convex-dev/auth` with `auth`, `authPassword`, and `authUsername` components) wired via `ConvexAuthProvider` in `src/components/convex-client-provider.tsx`. Do not manually edit generated `convex/_generated/`.
 - **Persistence**: `electron-store` in the main process (`src/main/`), exposed to the renderer only via typed `contextBridge` IPC in `src/preload.ts` and `src/shared/ipc.ts`.
 - **Testing**: Vitest (`vitest.config.mts` with `convex` in `edge-runtime` via `convex-test` and `renderer` in `jsdom` via Testing Library) and Playwright (`playwright.config.mts`, `e2e/`) launching Electron with isolated `userDataDir` fixtures.
+- **Static Analysis**: Knip (`knip.config.ts`) for dead code/unused dependencies/exports, and Dependency Cruiser (`.dependency-cruiser.mts`) for circular dependency detection and Electron/Convex/renderer architecture boundary enforcement.
 - **Git Hooks & CI/CD**: Commitlint (`commitlint.config.mts`, Conventional Commits), Husky (`.husky/pre-commit` running `lint-staged`, `.husky/commit-msg` running `commitlint`), and GitHub Actions in `.github/workflows/` (`ci.yml`, `release-please.yml`, `release.yml`, `deploy-convex.yml`).
 
 ## Code Style & Checks
@@ -54,6 +55,8 @@ When designing, writing, auditing, or debugging Convex backend code in `convex/`
   ```bash
   npm run lint
   npm run typecheck
+  npm run knip
+  npm run depcruise
   npm run test:run
   npm run test:e2e
   ```

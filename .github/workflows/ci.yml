@@ -95,6 +95,28 @@ jobs:
       - name: Run TypeScript checks
         run: npm run typecheck
 
+  static-analysis:
+    name: Knip & Dependency Cruiser
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          cache: npm
+          node-version-file: .nvmrc
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run Knip
+        run: npm run knip
+
+      - name: Run Dependency Cruiser
+        run: npm run depcruise
+
   test:
     name: Unit & Convex Tests
     runs-on: ubuntu-latest
