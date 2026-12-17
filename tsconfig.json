@@ -15,5 +15,12 @@
       "@convex/*": ["./convex/*"]
     }
   },
-  "include": ["src/**/*", "e2e/**/*", "project.inlang/*.ts", "*.ts", "*.mts"]
+  "include": [
+    "src/**/*",
+    "e2e/**/*",
+    "project.inlang/*.ts",
+    "*.ts",
+    "*.mts",
+    ".dependency-cruiser.mts"
+  ]
 }
