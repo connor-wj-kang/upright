@@ -1,0 +1,536 @@
+import { EventEmitter } from 'node:events';
+import { describe, expect, it, vi } from 'vitest';
+
+import {
+  buildContentSecurityPolicy,
+  hardenWebContents,
+  installContentSecurityPolicy,
+  installCrashHandlers,
+} from './security';
+
+type HeadersReceivedListener = Parameters<
+  Parameters<
+    typeof installContentSecurityPolicy
+  >[0]['webRequest']['onHeadersReceived']
+>[0];
+
+type WillNavigateListener = Parameters<
+  Parameters<typeof hardenWebContents>[0]['on']
+>[1];
+
+const createMockSession = () => {
+  let listener: HeadersReceivedListener | undefined;
+  const onHeadersReceived = vi.fn((fn: HeadersReceivedListener) => {
+    listener = fn;
+  });
+
+  return {
+    getListener: (): HeadersReceivedListener => {
+      if (!listener) {
+        throw new Error('Expected onHeadersReceived listener to be registered');
+      }
+      return listener;
+    },
+    onHeadersReceived,
+    session: {
+      webRequest: {
+        onHeadersReceived,
+      },
+    },
+  };
+};
+
+const createMockWebContents = () => {
+  let windowOpenHandler: (() => { action: 'deny' }) | undefined;
+  let willNavigateListener: undefined | WillNavigateListener;
+
+  const setWindowOpenHandler = vi.fn((handler: () => { action: 'deny' }) => {
+    windowOpenHandler = handler;
+  });
+
+  const on = vi.fn((event: 'will-navigate', listener: WillNavigateListener) => {
+    if (event === 'will-navigate') {
+      willNavigateListener = listener;
+    }
+  });
+
+  return {
+    getWillNavigateListener: (): WillNavigateListener => {
+      if (!willNavigateListener) {
+        throw new Error('Expected will-navigate listener to be registered');
+      }
+      return willNavigateListener;
+    },
+    getWindowOpenHandler: (): (() => { action: 'deny' }) => {
+      if (!windowOpenHandler) {
+        throw new Error('Expected setWindowOpenHandler to be registered');
+      }
+      return windowOpenHandler;
+    },
+    on,
+    setWindowOpenHandler,
+    webContents: {
+      on,
+      setWindowOpenHandler,
+    },
+  };
+};
+
+describe('buildContentSecurityPolicy', () => {
+  it('builds strict production CSP when no convexUrl or devServerUrl is configured', () => {
+    const policy = buildContentSecurityPolicy();
+
+    expect(policy).toBe(
+      [
+        "default-src 'self'",
+        "script-src 'self'",
+        "style-src 'self' 'unsafe-inline'",
+        "img-src 'self' data: blob:",
+        "font-src 'self' data:",
+        "connect-src 'self'",
+        "object-src 'none'",
+        "base-uri 'self'",
+        "frame-ancestors 'none'",
+      ].join('; '),
+    );
+  });
+
+  it('derives HTTPS/WSS and HTTP/WS connect-src origins from valid convexUrl values', () => {
+    const cloudPolicy = buildContentSecurityPolicy({
+      convexUrl: 'https://steady-otter-42.convex.cloud/extra/path?foo=bar',
+    });
+    expect(cloudPolicy).toContain(
+      "connect-src 'self' https://steady-otter-42.convex.cloud wss://steady-otter-42.convex.cloud;",
+    );
+    expect(cloudPolicy).toContain("script-src 'self';");
+
+    const localPolicy = buildContentSecurityPolicy({
+      convexUrl: '  http://127.0.0.1:3210  ',
+    });
+    expect(localPolicy).toContain(
+      "connect-src 'self' http://127.0.0.1:3210 ws://127.0.0.1:3210;",
+    );
+  });
+
+  it('allows Vite dev server origin, HMR WebSockets, and inline scripts in dev mode', () => {
+    const policy = buildContentSecurityPolicy({
+      convexUrl: 'http://127.0.0.1:3210',
+      devServerUrl: 'http://localhost:5173/index.html',
+    });
+
+    expect(policy).toContain("default-src 'self' http://localhost:5173;");
+    expect(policy).toContain(
+      "script-src 'self' http://localhost:5173 'unsafe-inline';",
+    );
+    expect(policy).toContain(
+      "style-src 'self' http://localhost:5173 'unsafe-inline';",
+    );
+    expect(policy).toContain(
+      "img-src 'self' http://localhost:5173 data: blob:;",
+    );
+    expect(policy).toContain("font-src 'self' http://localhost:5173 data:;");
+    expect(policy).toContain(
+      "connect-src 'self' http://localhost:5173 ws: wss: http://127.0.0.1:3210 ws://127.0.0.1:3210;",
+    );
+    expect(policy).toContain("object-src 'none';");
+    expect(policy).toContain("base-uri 'self';");
+    expect(policy).toContain("frame-ancestors 'none'");
+  });
+
+  it('ignores invalid, blank, or non-HTTP(S) convexUrl and devServerUrl values', () => {
+    const baseline = buildContentSecurityPolicy();
+
+    expect(
+      buildContentSecurityPolicy({
+        convexUrl: 'not-a-valid-url',
+        devServerUrl: 'javascript:alert(1)',
+      }),
+    ).toBe(baseline);
+
+    expect(
+      buildContentSecurityPolicy({
+        convexUrl: 'ftp://example.com',
+        devServerUrl: '   ',
+      }),
+    ).toBe(baseline);
+
+    expect(
+      buildContentSecurityPolicy({
+        convexUrl: 'file:///etc/passwd',
+      }),
+    ).toBe(baseline);
+  });
+});
+
+describe('installContentSecurityPolicy', () => {
+  it('injects CSP on file:// responses, replaces existing CSP case-insensitively, and preserves other headers', () => {
+    const mock = createMockSession();
+    const expectedPolicy = buildContentSecurityPolicy({
+      convexUrl: 'https://demo.convex.cloud',
+    });
+
+    installContentSecurityPolicy(mock.session, {
+      convexUrl: 'https://demo.convex.cloud',
+    });
+
+    const listener = mock.getListener();
+    const originalHeaders = {
+      'content-security-policy': ["default-src 'none'"],
+      'Content-Type': ['text/html; charset=utf-8'],
+      'X-Custom-Header': ['keep-me'],
+    };
+
+    const callback = vi.fn();
+    listener(
+      {
+        resourceType: 'mainFrame',
+        responseHeaders: originalHeaders,
+        url: 'file:///app/renderer/main_window/index.html',
+      },
+      callback,
+    );
+
+    expect(callback).toHaveBeenCalledTimes(1);
+    expect(callback).toHaveBeenCalledWith({
+      responseHeaders: {
+        'Content-Security-Policy': [expectedPolicy],
+        'Content-Type': ['text/html; charset=utf-8'],
+        'X-Custom-Header': ['keep-me'],
+      },
+    });
+    expect(originalHeaders['content-security-policy']).toEqual([
+      "default-src 'none'",
+    ]);
+
+    const callbackWithoutHeaders = vi.fn();
+    listener(
+      {
+        url: 'file:///app/renderer/main_window/index.html',
+      },
+      callbackWithoutHeaders,
+    );
+    expect(callbackWithoutHeaders).toHaveBeenCalledWith({
+      responseHeaders: {
+        'Content-Security-Policy': [expectedPolicy],
+      },
+    });
+  });
+
+  it('injects CSP only for matching devServerUrl origin and leaves third-party or invalid responses untouched', () => {
+    const mock = createMockSession();
+    const expectedPolicy = buildContentSecurityPolicy({
+      devServerUrl: 'http://localhost:5173',
+    });
+
+    installContentSecurityPolicy(mock.session, {
+      devServerUrl: 'http://localhost:5173',
+    });
+
+    const listener = mock.getListener();
+
+    const devCallback = vi.fn();
+    listener(
+      {
+        responseHeaders: {
+          'CONTENT-SECURITY-POLICY': ["default-src 'none'"],
+          'X-Powered-By': ['Vite'],
+        },
+        url: 'http://localhost:5173/index.html',
+      },
+      devCallback,
+    );
+    expect(devCallback).toHaveBeenCalledWith({
+      responseHeaders: {
+        'Content-Security-Policy': [expectedPolicy],
+        'X-Powered-By': ['Vite'],
+      },
+    });
+
+    const convexHeaders = {
+      'Access-Control-Allow-Origin': ['*'],
+      'Content-Type': ['application/json'],
+    };
+    const convexCallback = vi.fn();
+    listener(
+      {
+        responseHeaders: convexHeaders,
+        url: 'https://demo.convex.cloud/api/query',
+      },
+      convexCallback,
+    );
+    expect(convexCallback).toHaveBeenCalledWith({
+      responseHeaders: convexHeaders,
+    });
+
+    const devtoolsCallback = vi.fn();
+    listener(
+      {
+        url: 'devtools://devtools/bundled/inspector.html',
+      },
+      devtoolsCallback,
+    );
+    expect(devtoolsCallback).toHaveBeenCalledWith({});
+
+    const malformedCallback = vi.fn();
+    listener(
+      {
+        url: 'not-a-valid-url',
+      },
+      malformedCallback,
+    );
+    expect(malformedCallback).toHaveBeenCalledWith({});
+  });
+});
+
+describe('hardenWebContents', () => {
+  it('denies all popup window open attempts via setWindowOpenHandler', () => {
+    const mock = createMockWebContents();
+    hardenWebContents(mock.webContents);
+
+    expect(mock.setWindowOpenHandler).toHaveBeenCalledTimes(1);
+    expect(mock.getWindowOpenHandler()()).toEqual({ action: 'deny' });
+  });
+
+  it('allows only file: navigations in packaged/non-dev mode and blocks external or malformed URLs', () => {
+    const mock = createMockWebContents();
+    hardenWebContents(mock.webContents);
+    const listener = mock.getWillNavigateListener();
+
+    const allowedEvent = { preventDefault: vi.fn() };
+    listener(
+      allowedEvent,
+      'file:///app/renderer/main_window/index.html#/settings',
+    );
+    expect(allowedEvent.preventDefault).not.toHaveBeenCalled();
+
+    const blockedUrls = [
+      'https://example.com',
+      'http://localhost:5173',
+      'javascript:alert(1)',
+      'data:text/html,<h1>blocked</h1>',
+      'not-a-valid-url',
+    ];
+
+    for (const url of blockedUrls) {
+      const event = { preventDefault: vi.fn() };
+      listener(event, url);
+      expect(event.preventDefault).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it('allows only same-origin devServerUrl navigations in dev mode and reads event.url when provided', () => {
+    const mock = createMockWebContents();
+    hardenWebContents(mock.webContents, {
+      devServerUrl: 'http://localhost:5173',
+    });
+    const listener = mock.getWillNavigateListener();
+
+    const sameOriginEvent = {
+      preventDefault: vi.fn(),
+      url: 'http://localhost:5173/#/settings',
+    };
+    listener(sameOriginEvent, 'https://ignored-when-event-url-present.example');
+    expect(sameOriginEvent.preventDefault).not.toHaveBeenCalled();
+
+    const blockedUrls = [
+      'http://localhost:5174/',
+      'http://127.0.0.1:5173/',
+      'https://localhost:5173/',
+      'https://example.com/',
+      'file:///app/renderer/main_window/index.html',
+    ];
+
+    for (const url of blockedUrls) {
+      const event = { preventDefault: vi.fn(), url };
+      listener(event, url);
+      expect(event.preventDefault).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it('fails closed when devServerUrl is configured with an invalid URL', () => {
+    const mock = createMockWebContents();
+    hardenWebContents(mock.webContents, { devServerUrl: 'invalid-url' });
+    const listener = mock.getWillNavigateListener();
+
+    const fileEvent = { preventDefault: vi.fn() };
+    listener(fileEvent, 'file:///app/index.html');
+    expect(fileEvent.preventDefault).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('installCrashHandlers', () => {
+  it('registers all four crash handlers and logs structured JSON records without leaking secrets', () => {
+    const mockProcess = new EventEmitter();
+    const mockAppEmitter = new EventEmitter();
+    const mockApp = {
+      getVersion: () => '1.2.3',
+      on: mockAppEmitter.on.bind(mockAppEmitter),
+    };
+    const logged: string[] = [];
+
+    installCrashHandlers({
+      app: mockApp,
+      logError: (entry) => {
+        logged.push(entry);
+      },
+      processObj: mockProcess,
+    });
+
+    const boom = new Error(
+      'Auth failed with Bearer secret-jwt-token and password=hunter2 token:abc123',
+    );
+    boom.stack = 'Error: token=abc123\n    at main.ts:10:1';
+    mockProcess.emit('uncaughtException', boom, 'uncaughtException');
+
+    mockProcess.emit('unhandledRejection', {
+      password: 'do-not-leak-password',
+      token: 'do-not-leak-token',
+    });
+
+    mockProcess.emit(
+      'unhandledRejection',
+      'String failure api_key=sk_live_secret123',
+    );
+
+    mockAppEmitter.emit(
+      'render-process-gone',
+      {},
+      { id: 7 },
+      { exitCode: 139, reason: 'crashed' },
+    );
+
+    mockAppEmitter.emit(
+      'child-process-gone',
+      {},
+      {
+        exitCode: 9,
+        name: 'GPU Process',
+        reason: 'killed',
+        serviceName: 'gpu.service',
+        type: 'GPU',
+      },
+    );
+
+    expect(logged).toHaveLength(5);
+
+    const parsed = logged.map(
+      (entry) => JSON.parse(entry) as Record<string, unknown>,
+    );
+
+    expect(parsed[0]).toMatchObject({
+      appVersion: '1.2.3',
+      error: {
+        message:
+          'Auth failed with Bearer [REDACTED] and password=[REDACTED] token:[REDACTED]',
+        name: 'Error',
+        stack: 'Error: token=[REDACTED]\n    at main.ts:10:1',
+      },
+      event: 'uncaughtException',
+      origin: 'uncaughtException',
+    });
+    expect(typeof parsed[0].timestamp).toBe('string');
+
+    expect(parsed[1]).toMatchObject({
+      appVersion: '1.2.3',
+      error: {
+        message: 'Non-Error rejection (object)',
+        name: 'NonErrorThrow',
+      },
+      event: 'unhandledRejection',
+    });
+    expect(logged[1]).not.toContain('do-not-leak-password');
+    expect(logged[1]).not.toContain('do-not-leak-token');
+
+    expect(parsed[2]).toMatchObject({
+      appVersion: '1.2.3',
+      error: {
+        message: 'String failure api_key=[REDACTED]',
+        name: 'NonErrorThrow',
+      },
+      event: 'unhandledRejection',
+    });
+    expect(logged[2]).not.toContain('sk_live_secret123');
+
+    expect(parsed[3]).toMatchObject({
+      appVersion: '1.2.3',
+      event: 'render-process-gone',
+      exitCode: 139,
+      reason: 'crashed',
+      webContentsId: 7,
+    });
+
+    expect(parsed[4]).toMatchObject({
+      appVersion: '1.2.3',
+      event: 'child-process-gone',
+      exitCode: 9,
+      name: 'GPU Process',
+      processType: 'GPU',
+      reason: 'killed',
+      serviceName: 'gpu.service',
+    });
+  });
+
+  it('falls back to console.error and unknown appVersion when optional values fail or are omitted', () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const mockProcess = new EventEmitter();
+    const mockAppEmitter = new EventEmitter();
+    const mockApp = {
+      getVersion: () => {
+        throw new Error('version unavailable');
+      },
+      on: mockAppEmitter.on.bind(mockAppEmitter),
+    };
+
+    try {
+      installCrashHandlers({
+        app: mockApp,
+        processObj: mockProcess,
+      });
+
+      const noStackError = new Error('plain crash');
+      delete noStackError.stack;
+      mockProcess.emit('uncaughtException', noStackError);
+
+      mockAppEmitter.emit(
+        'child-process-gone',
+        {},
+        {
+          exitCode: 1,
+          reason: 'oom',
+          type: 'Utility',
+        },
+      );
+
+      expect(errorSpy).toHaveBeenCalledTimes(2);
+      const firstEntry = JSON.parse(
+        errorSpy.mock.calls[0]?.[0] as string,
+      ) as Record<string, unknown>;
+      const secondEntry = JSON.parse(
+        errorSpy.mock.calls[1]?.[0] as string,
+      ) as Record<string, unknown>;
+
+      expect(firstEntry).toMatchObject({
+        appVersion: 'unknown',
+        error: {
+          message: 'plain crash',
+          name: 'Error',
+        },
+        event: 'uncaughtException',
+      });
+      expect(firstEntry).not.toHaveProperty('origin');
+      expect(firstEntry.error).not.toHaveProperty('stack');
+
+      expect(secondEntry).toMatchObject({
+        appVersion: 'unknown',
+        event: 'child-process-gone',
+        exitCode: 1,
+        processType: 'Utility',
+        reason: 'oom',
+      });
+      expect(secondEntry).not.toHaveProperty('name');
+      expect(secondEntry).not.toHaveProperty('serviceName');
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
+});
