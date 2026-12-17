@@ -84,7 +84,11 @@ export default defineConfig({
         extends: true,
         test: {
           environment: 'node',
-          include: ['src/main/**/*.test.ts', 'src/preload*.test.ts'],
+          include: [
+            'scripts/**/*.test.ts',
+            'src/main/**/*.test.ts',
+            'src/preload*.test.ts',
+          ],
           name: 'main',
         },
       },

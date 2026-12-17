@@ -18,6 +18,7 @@
   "include": [
     "src/**/*",
     "e2e/**/*",
+    "scripts/**/*.ts",
     "project.inlang/*.ts",
     "*.ts",
     "*.mts",
