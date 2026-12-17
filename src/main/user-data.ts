@@ -18,13 +18,68 @@ type UserDataApp = {
   setPath: (name: 'userData', value: string) => void;
 };
 
+const parseDoubleQuotedValue = (trimmed: string): string | undefined => {
+  let escaped = false;
+  let closingIndex = -1;
+
+  for (let index = 1; index < trimmed.length; index += 1) {
+    const char = trimmed[index];
+    if (escaped) {
+      escaped = false;
+      continue;
+    }
+    if (char === '\\') {
+      escaped = true;
+      continue;
+    }
+    if (char === '"') {
+      closingIndex = index;
+      break;
+    }
+  }
+
+  if (closingIndex === -1) {
+    return undefined;
+  }
+
+  const trailing = trimmed.slice(closingIndex + 1).trim();
+  if (trailing.length > 0 && !trailing.startsWith('#')) {
+    return undefined;
+  }
+
+  const literal = trimmed.slice(0, closingIndex + 1);
+  try {
+    return (JSON.parse(literal) as string).trim();
+  } catch {
+    return trimmed.slice(1, closingIndex).trim();
+  }
+};
+
+const parseSingleQuotedValue = (trimmed: string): string | undefined => {
+  const closingIndex = trimmed.indexOf("'", 1);
+  if (closingIndex === -1) {
+    return undefined;
+  }
+
+  const trailing = trimmed.slice(closingIndex + 1).trim();
+  if (trailing.length > 0 && !trailing.startsWith('#')) {
+    return undefined;
+  }
+
+  return trimmed.slice(1, closingIndex).trim();
+};
+
 const stripQuotesAndInlineComment = (rawValue: string): string => {
   const trimmed = rawValue.trim();
-  if (trimmed.length >= 2) {
-    const first = trimmed[0];
-    const last = trimmed.at(-1);
-    if ((first === '"' && last === '"') || (first === "'" && last === "'")) {
-      return trimmed.slice(1, -1).trim();
+  if (trimmed.startsWith('"')) {
+    const parsed = parseDoubleQuotedValue(trimmed);
+    if (parsed !== undefined) {
+      return parsed;
+    }
+  } else if (trimmed.startsWith("'")) {
+    const parsed = parseSingleQuotedValue(trimmed);
+    if (parsed !== undefined) {
+      return parsed;
     }
   }
   return trimmed.replace(/\s+#.*$/u, '').trim();

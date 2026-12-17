@@ -230,6 +230,132 @@ describe('configureUserDataDir', () => {
     ).toBeUndefined();
   });
 
+  it('parses quoted .env.local values with inline comments, escapes, and fallback cases', () => {
+    const tempRoot = makeTempDir();
+    const envLocalPath = path.join(tempRoot, '.env.local');
+    const doubleQuotedCommentDir = path.join(tempRoot, 'my profile #1');
+    const singleQuotedCommentDir = path.join(tempRoot, 'single profile #2');
+    const escapedDir = path.join(tempRoot, 'dir\\nested "quoted" profile');
+    const uncPath = '\\\\server\\share\\my profile';
+
+    fs.writeFileSync(
+      envLocalPath,
+      `UPRIGHT_USER_DATA_DIR="${doubleQuotedCommentDir}" # inline comment\n`,
+      'utf8',
+    );
+    expect(
+      resolveUserDataDir(false, {
+        argv: ['electron', '.'],
+        cwd: tempRoot,
+        env: {},
+      }),
+    ).toBe(doubleQuotedCommentDir);
+
+    fs.writeFileSync(
+      envLocalPath,
+      `UPRIGHT_USER_DATA_DIR='${singleQuotedCommentDir}' # inline comment\n`,
+      'utf8',
+    );
+    expect(
+      resolveUserDataDir(false, {
+        argv: ['electron', '.'],
+        cwd: tempRoot,
+        env: {},
+      }),
+    ).toBe(singleQuotedCommentDir);
+
+    fs.writeFileSync(
+      envLocalPath,
+      `UPRIGHT_USER_DATA_DIR=${JSON.stringify(escapedDir)} # json-escaped\n`,
+      'utf8',
+    );
+    expect(
+      resolveUserDataDir(false, {
+        argv: ['electron', '.'],
+        cwd: tempRoot,
+        env: {},
+      }),
+    ).toBe(escapedDir);
+
+    fs.writeFileSync(
+      envLocalPath,
+      `UPRIGHT_USER_DATA_DIR=${JSON.stringify(uncPath)} # unc path\n`,
+      'utf8',
+    );
+    expect(
+      resolveUserDataDir(false, {
+        argv: ['electron', '.'],
+        cwd: tempRoot,
+        env: {},
+      }),
+    ).toBe(path.resolve(tempRoot, uncPath));
+
+    fs.writeFileSync(
+      envLocalPath,
+      'UPRIGHT_USER_DATA_DIR="C:\\Users\\alice" # invalid json escape\n',
+      'utf8',
+    );
+    expect(
+      resolveUserDataDir(false, {
+        argv: ['electron', '.'],
+        cwd: tempRoot,
+        env: {},
+      }),
+    ).toBe(path.resolve(tempRoot, 'C:\\Users\\alice'));
+
+    fs.writeFileSync(
+      envLocalPath,
+      'UPRIGHT_USER_DATA_DIR="unclosed # comment\n',
+      'utf8',
+    );
+    expect(
+      resolveUserDataDir(false, {
+        argv: ['electron', '.'],
+        cwd: tempRoot,
+        env: {},
+      }),
+    ).toBe(path.resolve(tempRoot, '"unclosed'));
+
+    fs.writeFileSync(
+      envLocalPath,
+      'UPRIGHT_USER_DATA_DIR="quoted" extra\n',
+      'utf8',
+    );
+    expect(
+      resolveUserDataDir(false, {
+        argv: ['electron', '.'],
+        cwd: tempRoot,
+        env: {},
+      }),
+    ).toBe(path.resolve(tempRoot, '"quoted" extra'));
+
+    fs.writeFileSync(
+      envLocalPath,
+      "UPRIGHT_USER_DATA_DIR='unclosed # comment\n",
+      'utf8',
+    );
+    expect(
+      resolveUserDataDir(false, {
+        argv: ['electron', '.'],
+        cwd: tempRoot,
+        env: {},
+      }),
+    ).toBe(path.resolve(tempRoot, "'unclosed"));
+
+    fs.writeFileSync(
+      envLocalPath,
+      "UPRIGHT_USER_DATA_DIR='quoted' extra\n",
+      'utf8',
+    );
+    expect(
+      resolveUserDataDir(false, {
+        argv: ['electron', '.'],
+        cwd: tempRoot,
+        env: {},
+      }),
+    ).toBe(path.resolve(tempRoot, "'quoted' extra"));
+  });
+
   it('ignores .env.local when packaged, in NODE_ENV=test, or when env var is explicitly blank', () => {
     const tempRoot = makeTempDir();
     const envLocalDir = path.join(tempRoot, 'from-env-local');
