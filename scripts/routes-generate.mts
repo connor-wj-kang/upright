@@ -3,7 +3,7 @@ import path from 'node:path';
 
 const root = path.resolve(import.meta.dirname, '..');
 
-const run = async () => {
+const run = async (): Promise<void> => {
   const config = getConfig(
     {
       autoCodeSplitting: true,

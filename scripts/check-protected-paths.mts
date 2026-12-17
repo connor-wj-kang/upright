@@ -3,6 +3,37 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+type CliOptions = {
+  allow: boolean;
+  base: null | string;
+  files: null | string[];
+  head: null | string;
+  help: boolean;
+  json: boolean;
+  readStdin: boolean;
+};
+
+type EvaluateProtectedPathsOptions = {
+  allowProtected?: boolean;
+  files?: Iterable<string>;
+};
+
+type GitDiffRefs = {
+  base: string;
+  head: string;
+};
+
+type ProtectedPathsEvaluation = {
+  allowed: boolean;
+  allowProtected: boolean;
+  checkedCount: number;
+  label: string;
+  matchedPaths: string[];
+  status: ProtectedPathsStatus;
+};
+
+type ProtectedPathsStatus = 'approved' | 'blocked' | 'clean';
+
 export const PROTECTED_PATHS_LABEL = 'allow-protected-paths';
 
 export const PROTECTED_PATH_PATTERNS = [
@@ -17,7 +48,7 @@ export const PROTECTED_PATH_PATTERNS = [
   '.dependency-cruiser.mts',
   'knip.config.ts',
   'forge.config.mts',
-  'scripts/check-protected-paths.mjs',
+  'scripts/check-protected-paths.mts',
   'src/components/ui/**',
   'src/routeTree.gen.ts',
   'convex/_generated/**',
@@ -31,7 +62,7 @@ const prefixProtectedDirs = PROTECTED_PATH_PATTERNS.filter((pattern) =>
   pattern.endsWith('/**'),
 ).map((pattern) => pattern.slice(0, -'/**'.length));
 
-export const normalizeRepoPath = (filePath) => {
+export const normalizeRepoPath = (filePath: string): string => {
   const trimmed = String(filePath).trim();
   if (trimmed.length === 0) {
     return '';
@@ -41,7 +72,7 @@ export const normalizeRepoPath = (filePath) => {
   return stripped === '.' ? '' : stripped;
 };
 
-export const isProtectedPath = (filePath) => {
+export const isProtectedPath = (filePath: string): boolean => {
   const normalized = normalizeRepoPath(filePath);
   if (normalized.length === 0) {
     return false;
@@ -54,9 +85,9 @@ export const isProtectedPath = (filePath) => {
   );
 };
 
-export const findProtectedPaths = (files) => {
-  const matched = [];
-  const seen = new Set();
+export const findProtectedPaths = (files: Iterable<string>): string[] => {
+  const matched: string[] = [];
+  const seen = new Set<string>();
   for (const file of files) {
     const normalized = normalizeRepoPath(file);
     if (
@@ -71,12 +102,12 @@ export const findProtectedPaths = (files) => {
   return matched.sort();
 };
 
-const EMPTY_STRING_LIST = [''].slice(0, 0);
+const EMPTY_STRING_LIST: readonly string[] = [];
 
 export const evaluateProtectedPaths = ({
   allowProtected = false,
   files = EMPTY_STRING_LIST,
-} = {}) => {
+}: EvaluateProtectedPathsOptions = {}): ProtectedPathsEvaluation => {
   const normalizedFiles = [
     ...new Set(
       Array.from(files, (file) => normalizeRepoPath(file)).filter(Boolean),
@@ -85,7 +116,7 @@ export const evaluateProtectedPaths = ({
   const matchedPaths = findProtectedPaths(normalizedFiles);
   const approved = Boolean(allowProtected);
   const allowed = matchedPaths.length === 0 || approved;
-  const status =
+  const status: ProtectedPathsStatus =
     matchedPaths.length === 0 ? 'clean' : approved ? 'approved' : 'blocked';
 
   return {
@@ -98,19 +129,19 @@ export const evaluateProtectedPaths = ({
   };
 };
 
-const splitLines = (rawText) =>
+const splitLines = (rawText: string): string[] =>
   rawText
     .split(/\r?\n/u)
     .map((line) => line.trim())
     .filter((line) => line.length > 0);
 
-const splitFilesFlagValue = (rawValue) =>
+const splitFilesFlagValue = (rawValue: string): string[] =>
   rawValue
     .split(/[,\r\n]+/u)
     .map((entry) => entry.trim())
     .filter((entry) => entry.length > 0);
 
-const assertValidGitRef = (flagName, value) => {
+const assertValidGitRef = (flagName: string, value: string): string => {
   const trimmed = value.trim();
   if (trimmed.length === 0 || trimmed.startsWith('-')) {
     throw new Error(`Invalid git ref for ${flagName}: "${value}".`);
@@ -118,16 +149,16 @@ const assertValidGitRef = (flagName, value) => {
   return trimmed;
 };
 
-export const parseCliArgs = (argv) => {
+export const parseCliArgs = (argv: readonly string[]): CliOptions => {
   let allow = false;
-  let base = null;
-  let files = null;
-  let head = null;
+  let base: null | string = null;
+  let files: null | string[] = null;
+  let head: null | string = null;
   let help = false;
   let json = false;
   let readStdin = false;
 
-  const appendFiles = (rawValue) => {
+  const appendFiles = (rawValue: string): void => {
     if (rawValue === '-') {
       readStdin = true;
       return;
@@ -138,6 +169,9 @@ export const parseCliArgs = (argv) => {
 
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
+    if (arg === undefined) {
+      continue;
+    }
     if (arg === '--allow') {
       allow = true;
       continue;
@@ -213,7 +247,7 @@ export const parseCliArgs = (argv) => {
   };
 };
 
-const getChangedFilesFromGit = ({ base, head }) => {
+const getChangedFilesFromGit = ({ base, head }: GitDiffRefs): string[] => {
   const mergeBaseResult = spawnSync('git', ['merge-base', base, head], {
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -248,10 +282,10 @@ const getChangedFilesFromGit = ({ base, head }) => {
   return splitLines(result.stdout ?? '');
 };
 
-const printUsage = () => {
+const printUsage = (): void => {
   console.log(
     [
-      'Usage: node scripts/check-protected-paths.mjs [options]',
+      'Usage: node scripts/check-protected-paths.mts [options]',
       '',
       'Options:',
       '  --base <ref>     Git base ref for diffing changed files',
@@ -266,7 +300,7 @@ const printUsage = () => {
   );
 };
 
-const resolveFilesForCli = (options) => {
+const resolveFilesForCli = (options: CliOptions): string[] => {
   if (options.base !== null) {
     return getChangedFilesFromGit({
       base: options.base,
@@ -288,8 +322,8 @@ const resolveFilesForCli = (options) => {
   return collected;
 };
 
-const runCli = (argv = process.argv.slice(2)) => {
-  let options;
+const runCli = (argv: readonly string[] = process.argv.slice(2)): number => {
+  let options: CliOptions;
   try {
     options = parseCliArgs(argv);
   } catch (error) {
@@ -320,7 +354,7 @@ const runCli = (argv = process.argv.slice(2)) => {
     return 0;
   }
 
-  let files;
+  let files: string[];
   try {
     files = resolveFilesForCli(options);
   } catch (error) {
@@ -385,7 +419,7 @@ const runCli = (argv = process.argv.slice(2)) => {
   return 1;
 };
 
-const isDirectExecution = () => {
+const isDirectExecution = (): boolean => {
   if (!process.argv[1]) {
     return false;
   }

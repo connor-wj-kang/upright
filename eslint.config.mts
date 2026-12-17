@@ -215,9 +215,9 @@ export default defineConfig(
   {
     files: [
       '*.{ts,mts}',
-      'e2e/**/*.{mjs,ts,mts}',
+      'e2e/**/*.{ts,mts}',
       'project.inlang/**/*.ts',
-      'scripts/**/*.mjs',
+      'scripts/**/*.{ts,mts}',
       'src/main.ts',
       'src/main/**/*.ts',
       'src/preload.ts',

@@ -13,11 +13,11 @@ import {
   parseCliArgs,
   PROTECTED_PATH_PATTERNS,
   PROTECTED_PATHS_LABEL,
-} from './check-protected-paths.mjs';
+} from './check-protected-paths.mts';
 
 const scriptPath = path.resolve(
   import.meta.dirname,
-  'check-protected-paths.mjs',
+  'check-protected-paths.mts',
 );
 
 type CliRunOptions = {
@@ -78,7 +78,7 @@ describe('check-protected-paths helpers', () => {
       '.dependency-cruiser.mts',
       'knip.config.ts',
       'forge.config.mts',
-      'scripts/check-protected-paths.mjs',
+      'scripts/check-protected-paths.mts',
       'src/components/ui/**',
       'src/routeTree.gen.ts',
       'convex/_generated/**',
@@ -114,7 +114,7 @@ describe('check-protected-paths helpers', () => {
       '.dependency-cruiser.mts',
       'knip.config.ts',
       'forge.config.mts',
-      'scripts/check-protected-paths.mjs',
+      'scripts/check-protected-paths.mts',
       'src/components/ui/button.tsx',
       'src/components/ui/nested/item.tsx',
       'src/routeTree.gen.ts',
@@ -140,7 +140,7 @@ describe('check-protected-paths helpers', () => {
       'convex/_generated_backup/api.ts',
       '.github-extra/workflows/ci.yml',
       '.agents-notes/readme.md',
-      'scripts/verify.mjs',
+      'scripts/verify.mts',
       'messages/en.json',
     ];
 
@@ -314,7 +314,7 @@ describe('check-protected-paths CLI', () => {
     });
     expect(help.status).toBe(0);
     expect(help.stdout).toContain(
-      'Usage: node scripts/check-protected-paths.mjs',
+      'Usage: node scripts/check-protected-paths.mts',
     );
   });
 

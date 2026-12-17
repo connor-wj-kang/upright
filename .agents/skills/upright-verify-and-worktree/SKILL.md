@@ -23,7 +23,7 @@ In a newly created git worktree:
    ```bash
    npm run worktree:init
    ```
-   Useful flags supported by `scripts/worktree-init.mjs`:
+   Useful flags supported by `scripts/worktree-init.mts`:
    - `--json`: emit machine-readable `{ ok, worktreeRoot, envLocalStatus, userDataDir, convexUrl, steps }`.
    - `--convex-port <port>`: seed `VITE_CONVEX_URL` in `.env.local` for a dedicated local Convex port.
    - `--force`: overwrite an existing `.env.local` (by default an existing `.env.local` is preserved).
@@ -75,7 +75,7 @@ Required whenever changing Electron main/preload code, `forge.config.mts`, Vite 
 npm run package && npm run test:e2e:smoke
 ```
 
-`e2e/smoke-packaged.mjs` locates the built binary in `out/`, verifies `app.asar` exists, launches with `--inspect=0` to prove `EnableNodeCliInspectArguments=false` suppresses the Node debugger, connects via CDP, confirms `window.electronAPI` IPC and initial UI render with zero runtime errors, and cleans up the child process and temp `userDataDir`.
+`e2e/smoke-packaged.mts` locates the built binary in `out/`, verifies `app.asar` exists, launches with `--inspect=0` to prove `EnableNodeCliInspectArguments=false` suppresses the Node debugger, connects via CDP, confirms `window.electronAPI` IPC and initial UI render with zero runtime errors, and cleans up the child process and temp `userDataDir`.
 
 ## 5. Pre-Commit Hygiene
 

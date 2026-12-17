@@ -1,12 +1,20 @@
-import { chromium } from '@playwright/test';
-import { spawn } from 'node:child_process';
+import { type Browser, chromium, type Page } from '@playwright/test';
+import { type ChildProcessByStdio, spawn } from 'node:child_process';
 import console from 'node:console';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import process from 'node:process';
 import readline from 'node:readline';
+import { type Readable } from 'node:stream';
 import { clearTimeout, setTimeout } from 'node:timers';
+
+type PackagedBinaryPaths = {
+  asarPath: string;
+  executablePath: string;
+};
+
+type PackagedElectronProcess = ChildProcessByStdio<null, Readable, Readable>;
 
 const projectRoot = path.resolve(import.meta.dirname, '..');
 const outDir = path.join(projectRoot, 'out');
@@ -25,12 +33,18 @@ const LOCAL_ENV_FILE_NAMES = [
   '.env.production.local',
 ];
 
-const readProductName = async () => {
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+const readProductName = async (): Promise<string> => {
   const rawPkg = await fs.readFile(
     path.join(projectRoot, 'package.json'),
     'utf8',
   );
-  const pkg = JSON.parse(rawPkg);
+  const pkg: unknown = JSON.parse(rawPkg);
+  if (!isRecord(pkg)) {
+    return 'upright';
+  }
   return typeof pkg.productName === 'string' && pkg.productName.length > 0
     ? pkg.productName
     : typeof pkg.name === 'string' && pkg.name.length > 0
@@ -38,7 +52,7 @@ const readProductName = async () => {
       : 'upright';
 };
 
-const pathExists = async (targetPath) => {
+const pathExists = async (targetPath: string): Promise<boolean> => {
   try {
     await fs.access(targetPath);
     return true;
@@ -47,7 +61,7 @@ const pathExists = async (targetPath) => {
   }
 };
 
-const locatePackagedBinary = async () => {
+const locatePackagedBinary = async (): Promise<PackagedBinaryPaths> => {
   const productName = await readProductName();
   const entries = await fs.readdir(outDir, { withFileTypes: true });
   const prefix = `${productName}-${process.platform}-`;
@@ -88,8 +102,8 @@ const locatePackagedBinary = async () => {
   };
 };
 
-const readLocalEnvKeys = async () => {
-  const keys = new Set();
+const readLocalEnvKeys = async (): Promise<Set<string>> => {
+  const keys = new Set<string>();
   await Promise.all(
     LOCAL_ENV_FILE_NAMES.map(async (fileName) => {
       try {
@@ -117,9 +131,9 @@ const readLocalEnvKeys = async () => {
   return keys;
 };
 
-const buildSanitizedEnv = async () => {
+const buildSanitizedEnv = async (): Promise<Record<string, string>> => {
   const localEnvKeys = await readLocalEnvKeys();
-  const env = {};
+  const env: Record<string, string> = {};
 
   for (const [key, value] of Object.entries(process.env)) {
     if (value === undefined) {
@@ -139,7 +153,7 @@ const buildSanitizedEnv = async () => {
   return env;
 };
 
-const getPackagedArgs = (userDataDir) => {
+const getPackagedArgs = (userDataDir: string): string[] => {
   // WHY: FusesPlugin disables --inspect=0 so _electron.launch() cannot attach; connect over CDP and keep --inspect=0 to verify the fuse suppresses the Node debugger.
   const args = [
     '--inspect=0',
@@ -158,13 +172,15 @@ const getPackagedArgs = (userDataDir) => {
   return args;
 };
 
-const waitForDevToolsEndpoint = (child) =>
+const waitForDevToolsEndpoint = (
+  child: PackagedElectronProcess,
+): Promise<string> =>
   new Promise((resolve, reject) => {
-    const stderrLines = [];
+    const stderrLines: string[] = [];
     let settled = false;
     let nodeInspectorDetected = false;
 
-    const finish = (callback) => {
+    const finish = (callback: () => void): void => {
       if (settled) {
         return;
       }
@@ -193,6 +209,7 @@ const waitForDevToolsEndpoint = (child) =>
       }
       const match = /^DevTools listening on (ws:\/\/\S+)/u.exec(line);
       if (match?.[1]) {
+        const wsEndpoint = match[1];
         finish(() => {
           if (nodeInspectorDetected) {
             reject(
@@ -202,7 +219,7 @@ const waitForDevToolsEndpoint = (child) =>
             );
             return;
           }
-          resolve(match[1]);
+          resolve(wsEndpoint);
         });
       }
     });
@@ -224,7 +241,7 @@ const waitForDevToolsEndpoint = (child) =>
     });
   });
 
-const waitForInitialPage = async (browser) => {
+const waitForInitialPage = async (browser: Browser): Promise<Page> => {
   const existingContexts = browser.contexts();
   for (const context of existingContexts) {
     const existingPage = context.pages()[0];
@@ -241,15 +258,15 @@ const waitForInitialPage = async (browser) => {
   return await context.waitForEvent('page', { timeout: UI_TIMEOUT_MS });
 };
 
-const stopProcess = async (child) => {
+const stopProcess = async (child: PackagedElectronProcess): Promise<void> => {
   if (child.exitCode !== null || child.signalCode !== null) {
     return;
   }
 
-  await new Promise((resolve) => {
-    const finish = () => {
+  await new Promise<void>((resolve) => {
+    const finish = (): void => {
       clearTimeout(forceKillTimer);
-      resolve(undefined);
+      resolve();
     };
 
     child.once('exit', finish);
@@ -259,12 +276,12 @@ const stopProcess = async (child) => {
       if (child.exitCode === null && child.signalCode === null) {
         child.kill('SIGKILL');
       }
-      resolve(undefined);
+      resolve();
     }, SHUTDOWN_TIMEOUT_MS);
   });
 };
 
-const runSmokeTest = async () => {
+const runSmokeTest = async (): Promise<void> => {
   const { asarPath, executablePath } = await locatePackagedBinary();
 
   if (!(await pathExists(executablePath))) {
@@ -280,14 +297,14 @@ const runSmokeTest = async () => {
   const env = await buildSanitizedEnv();
   const args = getPackagedArgs(userDataDir);
 
-  let browser;
+  let browser: Browser | undefined;
   const child = spawn(executablePath, args, {
     cwd: projectRoot,
     env,
     stdio: ['ignore', 'pipe', 'pipe'],
   });
 
-  const runtimeErrors = [];
+  const runtimeErrors: string[] = [];
 
   try {
     const wsEndpoint = await waitForDevToolsEndpoint(child);
@@ -316,8 +333,8 @@ const runSmokeTest = async () => {
 
     const preloadReady = await page.evaluate(
       () =>
-        typeof globalThis.electronAPI?.getSettings === 'function' &&
-        typeof globalThis.electronAPI?.saveSettings === 'function',
+        typeof window.electronAPI?.getSettings === 'function' &&
+        typeof window.electronAPI?.saveSettings === 'function',
     );
     if (!preloadReady) {
       throw new Error(
@@ -326,9 +343,7 @@ const runSmokeTest = async () => {
     }
 
     const loadedSettings = await page.evaluate(async () =>
-      globalThis.electronAPI
-        ? await globalThis.electronAPI.getSettings()
-        : null,
+      window.electronAPI ? await window.electronAPI.getSettings() : null,
     );
     if (
       !loadedSettings ||
