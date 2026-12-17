@@ -2,14 +2,15 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 
+import { Button } from '@/components/ui/button';
+import { useLocale } from '@/hooks/use-locale';
+import { m } from '@/paraglide/messages';
+import { defaultSettings } from '@/shared/settings';
 import {
   LOCALE_STORAGE_KEY,
   syncParaglideLocale,
-  useLocale,
-} from '@/hooks/use-locale';
-import { m } from '@/paraglide/messages';
-import { defaultSettings } from '@/shared/settings';
-import { useAppStore } from '@/stores/use-app-store';
+  useAppStore,
+} from '@/stores/use-app-store';
 
 import LocaleProvider from './locale-provider';
 
@@ -22,12 +23,12 @@ const LocaleHarness = () => {
       <span data-testid="greeting">
         {t(m.home_welcome, { displayName: 'Ada' })}
       </span>
-      <button onClick={() => setLocale('zh-CN')} type="button">
+      <Button onClick={() => void setLocale('zh-CN')} type="button">
         Switch to zh-CN
-      </button>
-      <button onClick={() => setLocale('en')} type="button">
+      </Button>
+      <Button onClick={() => void setLocale('en')} type="button">
         Switch to en
-      </button>
+      </Button>
     </div>
   );
 };
@@ -49,7 +50,7 @@ describe('LocaleProvider', () => {
     const user = userEvent.setup();
 
     render(
-      <LocaleProvider defaultLocale="en">
+      <LocaleProvider>
         <LocaleHarness />
       </LocaleProvider>,
     );

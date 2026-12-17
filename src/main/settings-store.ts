@@ -8,18 +8,6 @@ import {
   settingsSchema,
 } from '../shared/settings';
 
-let store: null | Store<AppSettings> = null;
-
-const getStore = (): Store<AppSettings> => {
-  if (!store) {
-    store = new Store<AppSettings>({
-      defaults: defaultSettings,
-      name: 'settings',
-    });
-  }
-  return store;
-};
-
 const readSettings = (settingsStore: Store<AppSettings>): AppSettings => {
   const parsed = settingsSchema.safeParse({
     ...defaultSettings,
@@ -29,7 +17,10 @@ const readSettings = (settingsStore: Store<AppSettings>): AppSettings => {
 };
 
 export const registerSettingsIpc = (): void => {
-  const settingsStore = getStore();
+  const settingsStore = new Store<AppSettings>({
+    defaults: defaultSettings,
+    name: 'settings',
+  });
   nativeTheme.themeSource = readSettings(settingsStore).theme;
 
   ipcMain.handle(SETTINGS_IPC_CHANNELS.get, (): AppSettings => {

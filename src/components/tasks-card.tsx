@@ -1,19 +1,17 @@
 import type { Id } from '@convex/_generated/dataModel';
 
-import { useAuthActions } from '@convex-dev/auth/react';
 import { api } from '@convex/_generated/api';
+import { TASK_TEXT_MAX_LENGTH } from '@convex/taskErrors';
 import { useMutation, useQuery } from 'convex/react';
-import { ConvexError } from 'convex/values';
 import {
   AlertCircleIcon,
   CheckSquareIcon,
-  Loader2Icon,
-  LogOutIcon,
   PlusIcon,
   Trash2Icon,
 } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import {
   Card,
@@ -25,37 +23,20 @@ import {
   CardTitle,
 } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from '@/components/ui/empty';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { type AppLocale, useLocale } from '@/hooks/use-locale';
+import { Spinner } from '@/components/ui/spinner';
+import { useLocale } from '@/hooks/use-locale';
+import { formatTaskError, type TaskErrorState } from '@/lib/task-errors';
 import { cn } from '@/lib/utils';
 import { m } from '@/paraglide/messages';
-
-type TaskErrorState = {
-  cause: unknown;
-  operation: 'create' | 'delete' | 'update';
-};
-
-const getMutationErrorMessage = (
-  error: TaskErrorState,
-  locale: AppLocale,
-): string => {
-  if (
-    error.cause instanceof ConvexError &&
-    typeof error.cause.data === 'string'
-  ) {
-    return error.cause.data;
-  }
-  const options = { locale };
-  switch (error.operation) {
-    case 'create':
-      return m.tasks_error_create(undefined, options);
-    case 'delete':
-      return m.tasks_error_delete(undefined, options);
-    case 'update':
-      return m.tasks_error_update(undefined, options);
-  }
-};
 
 const TasksCard = () => {
   const { locale, t } = useLocale();
@@ -64,15 +45,13 @@ const TasksCard = () => {
   const createTask = useMutation(api.tasks.create);
   const toggleTask = useMutation(api.tasks.toggle);
   const removeTask = useMutation(api.tasks.remove);
-  const { signOut } = useAuthActions();
 
   const [draft, setDraft] = useState('');
   const [creating, setCreating] = useState(false);
-  const [signingOut, setSigningOut] = useState(false);
   const [busyTaskIds, setBusyTaskIds] = useState<Set<string>>(() => new Set());
   const [taskError, setTaskError] = useState<null | TaskErrorState>(null);
 
-  const error = taskError ? getMutationErrorMessage(taskError, locale) : null;
+  const error = taskError ? formatTaskError(taskError, locale) : null;
   const totalCount = tasks?.length ?? 0;
   const completedCount = tasks
     ? tasks.filter((task) => task.isCompleted).length
@@ -134,15 +113,6 @@ const TasksCard = () => {
     }
   };
 
-  const handleSignOut = async () => {
-    setSigningOut(true);
-    try {
-      await signOut();
-    } finally {
-      setSigningOut(false);
-    }
-  };
-
   return (
     <Card>
       <CardHeader>
@@ -173,10 +143,10 @@ const TasksCard = () => {
             {t(m.tasks_new_label)}
           </Label>
           <Input
-            aria-invalid={error !== null}
+            aria-invalid={taskError?.operation === 'create'}
             disabled={creating}
             id="new-task"
-            maxLength={200}
+            maxLength={TASK_TEXT_MAX_LENGTH}
             name="task"
             onChange={(event) => {
               setTaskError(null);
@@ -187,7 +157,7 @@ const TasksCard = () => {
           />
           <Button disabled={creating || !draft.trim()} type="submit">
             {creating ? (
-              <Loader2Icon className="animate-spin" data-icon="inline-start" />
+              <Spinner data-icon="inline-start" />
             ) : (
               <PlusIcon data-icon="inline-start" />
             )}
@@ -196,32 +166,31 @@ const TasksCard = () => {
         </form>
 
         {error ? (
-          <div
-            className="flex items-start gap-2 rounded-2xl border border-destructive/20 bg-destructive/10 px-3.5 py-2.5 text-sm text-destructive"
-            role="alert"
-          >
-            <AlertCircleIcon className="mt-0.5 size-4 shrink-0" />
-            <span>{error}</span>
-          </div>
+          <Alert variant="destructive">
+            <AlertCircleIcon />
+            <AlertDescription>{error}</AlertDescription>
+          </Alert>
         ) : null}
 
         {tasks === undefined ? (
           <div className="flex items-center justify-center gap-2 rounded-3xl bg-muted/40 px-4 py-8 text-sm text-muted-foreground">
-            <Loader2Icon className="size-4 animate-spin" />
+            <Spinner />
             <span>{t(m.tasks_loading)}</span>
           </div>
         ) : tasks.length === 0 ? (
-          <div className="flex flex-col items-center gap-2 rounded-3xl bg-muted/40 px-6 py-8 text-center">
-            <div className="flex size-10 items-center justify-center rounded-2xl bg-muted text-muted-foreground">
-              <CheckSquareIcon className="size-5" />
-            </div>
-            <p className="text-sm font-medium text-foreground">
-              {t(m.tasks_empty_title)}
-            </p>
-            <p className="max-w-xs text-xs text-muted-foreground">
-              {t(m.tasks_empty_description)}
-            </p>
-          </div>
+          <Empty className="bg-muted/40 py-8">
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <CheckSquareIcon />
+              </EmptyMedia>
+              <EmptyTitle className="text-sm">
+                {t(m.tasks_empty_title)}
+              </EmptyTitle>
+              <EmptyDescription className="text-xs">
+                {t(m.tasks_empty_description)}
+              </EmptyDescription>
+            </EmptyHeader>
+          </Empty>
         ) : (
           <ul className="flex flex-col gap-2">
             {tasks.map((task) => {
@@ -268,7 +237,7 @@ const TasksCard = () => {
         )}
       </CardContent>
 
-      <CardFooter className="justify-between border-t border-border">
+      <CardFooter className="border-t border-border">
         <span className="text-xs text-muted-foreground tabular-nums">
           {totalCount > 0
             ? t(m.tasks_completed_summary, {
@@ -277,20 +246,6 @@ const TasksCard = () => {
               })
             : t(m.tasks_subscription_active)}
         </span>
-        <Button
-          disabled={signingOut}
-          onClick={() => void handleSignOut()}
-          size="sm"
-          type="button"
-          variant="outline"
-        >
-          {signingOut ? (
-            <Loader2Icon className="animate-spin" data-icon="inline-start" />
-          ) : (
-            <LogOutIcon data-icon="inline-start" />
-          )}
-          {signingOut ? t(m.account_signing_out) : t(m.account_sign_out)}
-        </Button>
       </CardFooter>
     </Card>
   );

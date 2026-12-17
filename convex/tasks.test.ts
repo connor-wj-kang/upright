@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { api } from './_generated/api';
+import { TASK_ERROR_CODES, TASK_TEXT_MAX_LENGTH } from './taskErrors';
 import { createConvexTest, signUpTestUser } from './test.setup';
 
 describe('tasks', () => {
@@ -10,7 +11,7 @@ describe('tasks', () => {
     expect(await t.query(api.tasks.list)).toEqual([]);
     await expect(
       t.mutation(api.tasks.create, { text: 'Buy milk' }),
-    ).rejects.toThrow('Sign in to create tasks.');
+    ).rejects.toThrow(TASK_ERROR_CODES.unauthenticatedCreate);
   });
 
   it('creates, lists, toggles, and removes tasks for the signed-in user', async () => {
@@ -61,11 +62,13 @@ describe('tasks', () => {
 
     await expect(
       asUser.mutation(api.tasks.create, { text: '   ' }),
-    ).rejects.toThrow('Task title cannot be empty.');
+    ).rejects.toThrow(TASK_ERROR_CODES.textEmpty);
 
     await expect(
-      asUser.mutation(api.tasks.create, { text: 'a'.repeat(201) }),
-    ).rejects.toThrow('Task title must be at most 200 characters.');
+      asUser.mutation(api.tasks.create, {
+        text: 'a'.repeat(TASK_TEXT_MAX_LENGTH + 1),
+      }),
+    ).rejects.toThrow(TASK_ERROR_CODES.textTooLong);
   });
 
   it('isolates tasks between users', async () => {
@@ -86,9 +89,9 @@ describe('tasks', () => {
     expect(await bob.asUser.query(api.tasks.list)).toEqual([]);
     await expect(
       bob.asUser.mutation(api.tasks.toggle, { id: aliceTaskId }),
-    ).rejects.toThrow('Task not found.');
+    ).rejects.toThrow(TASK_ERROR_CODES.notFound);
     await expect(
       bob.asUser.mutation(api.tasks.remove, { id: aliceTaskId }),
-    ).rejects.toThrow('Task not found.');
+    ).rejects.toThrow(TASK_ERROR_CODES.notFound);
   });
 });

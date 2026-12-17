@@ -8,7 +8,8 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { LOCALE_LABELS, useLocale } from '@/hooks/use-locale';
+import { useLocale } from '@/hooks/use-locale';
+import { LOCALE_LABELS } from '@/lib/i18n-labels';
 import { m } from '@/paraglide/messages';
 import { localeSchema } from '@/shared/settings';
 
@@ -26,7 +27,9 @@ const LanguageToggle = () => {
           onValueChange={(value) => {
             const parsed = localeSchema.safeParse(value);
             if (parsed.success) {
-              setLocale(parsed.data);
+              void setLocale(parsed.data).catch((error) => {
+                console.error('Failed to persist locale:', error);
+              });
             }
           }}
           value={locale}

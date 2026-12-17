@@ -132,11 +132,23 @@ export default defineConfig([
     },
   },
   {
+    files: ['src/**/*.{ts,tsx}', 'convex/**/*.ts'],
+    ignores: ['src/main.ts', 'src/main/**/*.ts'],
     languageOptions: {
-      globals: {
-        ...globals.browser,
-        ...globals.node,
-      },
+      globals: globals.browser,
+    },
+  },
+  {
+    files: [
+      '*.{ts,mts}',
+      'e2e/**/*.{ts,mts}',
+      'project.inlang/**/*.ts',
+      'src/main.ts',
+      'src/main/**/*.ts',
+      'src/preload.ts',
+    ],
+    languageOptions: {
+      globals: globals.node,
     },
   },
   eslintConfigPrettier,

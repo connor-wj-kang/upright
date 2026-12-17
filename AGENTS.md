@@ -6,6 +6,7 @@ Instructions for AI coding agents working in this repository.
 
 - **Use shadcn/ui (`base-luma` preset) exclusively for UI.** Stick to the default Luma design tokens, variants, spacing, and typography defined in `src/index.css` and `components.json`.
 - **Use default shadcn/ui components — do not build custom UI.** Compose screens from official shadcn/ui primitives (Base UI + Lucide icons) and standard Tailwind layout utilities (flex/grid/gap/padding) without overriding component styles or writing custom CSS themes.
+- **Prefer shadcn/ui components over native browser HTML UI tags.** Do not use raw HTML controls or UI elements (`<input>`, `<button>`, `<select>`, `<textarea>`, `<label>`, `<hr>`, `<table>`, `<dialog>`, etc.) whenever an official shadcn/ui equivalent exists (`Input`, `Button`, `Select`, `Textarea`, `Label`/`FieldLabel`, `Separator`, `Table`, `Dialog`, etc.). For forms with `@tanstack/react-form`, compose `<form>` directly with `FieldGroup`, `Field`, `FieldLabel`, `FieldDescription`, `FieldError`, and shadcn/ui controls per the official shadcn/ui TanStack Form pattern.
 - **If a UI component is missing, add it with the shadcn CLI:**
   ```bash
   npx shadcn@latest add <component>
