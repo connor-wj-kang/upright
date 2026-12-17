@@ -53,12 +53,10 @@ When designing, writing, auditing, or debugging Convex backend code in `convex/`
 - Prefer default exports for standalone React component modules (TanStack Router route files in `src/routes/` use named `export const Route`).
 - Run checks before finishing changes:
   ```bash
-  npm run lint
-  npm run typecheck
-  npm run knip
-  npm run depcruise
-  npm run test:run
-  npm run test:e2e
+  npm run verify          # single-compile static checks + unit tests (use verify:json for structured output)
+  npm run check:static    # i18n:compile, i18n:check, lint, typecheck (app + convex), knip, depcruise
+  npm run routes:generate # regenerate src/routeTree.gen.ts after adding or renaming routes
+  npm run test:e2e        # Playwright Electron end-to-end suite
   ```
 
 <!-- BEGIN:convex-agent-rules -->

@@ -4,7 +4,7 @@ import path from 'node:path';
 
 import { registerSettingsIpc } from './main/settings-store';
 
-const createWindow = () => {
+const createWindow = async () => {
   const mainWindow = new BrowserWindow({
     height: 600,
     webPreferences: {
@@ -14,10 +14,10 @@ const createWindow = () => {
   });
 
   if (MAIN_WINDOW_VITE_DEV_SERVER_URL) {
-    mainWindow.loadURL(MAIN_WINDOW_VITE_DEV_SERVER_URL);
     mainWindow.webContents.openDevTools();
+    await mainWindow.loadURL(MAIN_WINDOW_VITE_DEV_SERVER_URL);
   } else {
-    mainWindow.loadFile(
+    await mainWindow.loadFile(
       path.join(__dirname, `../renderer/${MAIN_WINDOW_VITE_NAME}/index.html`),
     );
   }
@@ -27,16 +27,24 @@ const createWindow = () => {
 if (started) {
   app.quit();
 } else {
-  app.whenReady().then(() => {
-    registerSettingsIpc();
-    createWindow();
+  app
+    .whenReady()
+    .then(async () => {
+      registerSettingsIpc();
+      await createWindow();
 
-    app.on('activate', () => {
-      if (BrowserWindow.getAllWindows().length === 0) {
-        createWindow();
-      }
+      app.on('activate', () => {
+        if (BrowserWindow.getAllWindows().length === 0) {
+          createWindow().catch((cause: unknown) => {
+            console.error('Failed to recreate main window:', cause);
+          });
+        }
+      });
+    })
+    .catch((cause: unknown) => {
+      console.error('Failed to initialize Electron app:', cause);
+      app.quit();
     });
-  });
 
   app.on('window-all-closed', () => {
     if (process.platform !== 'darwin') {

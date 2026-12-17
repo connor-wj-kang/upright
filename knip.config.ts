@@ -5,6 +5,10 @@ export default defineConfig({
     entry: ['.dependency-cruiser.mts'],
   },
   entry: ['project.inlang/paraglide.config.ts'],
+  ignoreDependencies: [
+    '@inlang/plugin-m-function-matcher',
+    '@inlang/plugin-message-format',
+  ],
   ignoreFiles: ['.agents/**'],
   ignoreIssues: {
     'src/components/ui/**': ['exports', 'types'],
