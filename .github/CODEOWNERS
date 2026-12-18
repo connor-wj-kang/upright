@@ -10,16 +10,37 @@
 # Dependencies, packaging & static guardrails
 /package.json @connor-wj-kang
 /package-lock.json @connor-wj-kang
+/.nvmrc @connor-wj-kang
+/release-please-config.json @connor-wj-kang
+/.release-please-manifest.json @connor-wj-kang
+/convex.json @connor-wj-kang
+/components.json @connor-wj-kang
+/tsconfig.json @connor-wj-kang
+/convex/tsconfig.json @connor-wj-kang
 /eslint.config.mts @connor-wj-kang
+/prettier.config.mts @connor-wj-kang
+/.prettierignore @connor-wj-kang
 /.dependency-cruiser.mts @connor-wj-kang
 /knip.config.ts @connor-wj-kang
+/vitest.config.mts @connor-wj-kang
+/playwright.config.mts @connor-wj-kang
+/commitlint.config.mts @connor-wj-kang
+/lint-staged.config.mts @connor-wj-kang
+/.husky/ @connor-wj-kang
 /forge.config.mts @connor-wj-kang
-/scripts/check-protected-paths.mts @connor-wj-kang
+/vite.main.config.mts @connor-wj-kang
+/vite.preload.config.mts @connor-wj-kang
+/vite.renderer.config.mts @connor-wj-kang
+/scripts/ @connor-wj-kang
+/e2e/fixtures.ts @connor-wj-kang
+/e2e/global-setup.mts @connor-wj-kang
+/e2e/smoke-packaged.mts @connor-wj-kang
 
 # Security, IPC boundary & Convex schema/auth
 /convex/schema.ts @connor-wj-kang
 /convex/auth.ts @connor-wj-kang
 /convex/auth.config.ts @connor-wj-kang
+/src/main/security.ts @connor-wj-kang
 /src/preload.ts @connor-wj-kang
 /src/shared/ipc.ts @connor-wj-kang
 

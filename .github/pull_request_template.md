@@ -18,4 +18,4 @@
 - [ ] No manual edits to generated or CLI-owned paths (`src/components/ui/`, `src/routeTree.gen.ts`, `src/paraglide/`, `convex/_generated/`)
 - [ ] **Convex schema / auth** (`convex/schema.ts`, `convex/auth*.ts`): verified access-control checks, validators, indexes, and migration safety (or `N/A`)
 - [ ] **Electron IPC / preload** (`src/shared/ipc.ts`, `src/preload.ts`, `src/main/`): main-process handler validates payloads with Zod, `contextBridge` surface stays minimal, and main-process unit tests cover invalid inputs (or `N/A`)
-- [ ] **CI / packaging / dependencies / agent harness** (`.github/`, `package.json`, `forge.config.mts`, `eslint.config.mts`, `.dependency-cruiser.mts`, `knip.config.ts`, `.agents/`, `.mcp.json`): reviewed security, permissions, and rollback impact (or `N/A`)
+- [ ] **CI / packaging / dependencies / agent harness** (`.github/`, `package.json`, `forge.config.mts`, `tsconfig.json`, `eslint.config.mts`, `vitest.config.mts`, `.dependency-cruiser.mts`, `knip.config.ts`, `.husky/`, `scripts/`, `src/main/security.ts`, `.agents/`, `.mcp.json`): reviewed security, permissions, and rollback impact (or `N/A`)

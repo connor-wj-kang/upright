@@ -1,3 +1,4 @@
+import AxeBuilder from '@axe-core/playwright';
 import {
   test as base,
   _electron as electron,
@@ -16,10 +17,17 @@ const e2eAppDir = path.join(projectRoot, '.vite/e2e');
 const visualProofDir = path.join(projectRoot, 'test-results/visual-proof');
 const require = createRequire(path.join(projectRoot, 'package.json'));
 
+const DEFAULT_LAUNCH_WINDOW_SIZE = {
+  height: 600,
+  width: 800,
+} as const;
+
 const VISUAL_PROOF_VIEWPORT = {
   height: 800,
   width: 1280,
 } as const;
+
+const BLOCKING_A11Y_IMPACTS = new Set(['critical', 'serious']);
 
 const BLOCKED_ENV_KEYS = new Set(['ELECTRON_RUN_AS_NODE', 'NODE_OPTIONS']);
 const BLOCKED_ENV_PREFIXES = ['CONVEX_', 'VITE_'];
@@ -362,6 +370,22 @@ export const test = base.extend<ElectronFixtures>({
   },
 });
 
+const waitForLayoutStability = async (page: Page): Promise<void> => {
+  await page.evaluate(async () => {
+    if (document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
+    await document.fonts.ready;
+    await new Promise<void>((resolve) => {
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          resolve();
+        });
+      });
+    });
+  });
+};
+
 export const setVisualProofWindowSize = async (
   electronApp: ElectronApplication,
   page: Page,
@@ -377,7 +401,10 @@ export const setVisualProofWindowSize = async (
   await page.setViewportSize(VISUAL_PROOF_VIEWPORT);
 };
 
-const assertNoHorizontalOverflow = async (page: Page): Promise<void> => {
+const assertNoHorizontalOverflow = async (
+  page: Page,
+  contextLabel = 'current viewport',
+): Promise<void> => {
   const metrics = await page.evaluate(() => ({
     clientWidth: document.documentElement.clientWidth,
     scrollWidth: document.documentElement.scrollWidth,
@@ -385,12 +412,71 @@ const assertNoHorizontalOverflow = async (page: Page): Promise<void> => {
 
   expect(
     metrics.clientWidth,
-    'Expected a non-zero viewport width before capturing visual proof',
+    `Expected a non-zero viewport width for ${contextLabel}`,
   ).toBeGreaterThan(0);
   expect(
     metrics.scrollWidth,
-    `Expected zero horizontal overflow (scrollWidth=${String(metrics.scrollWidth)}, clientWidth=${String(metrics.clientWidth)})`,
+    `Expected zero horizontal overflow for ${contextLabel} (scrollWidth=${String(metrics.scrollWidth)}, clientWidth=${String(metrics.clientWidth)})`,
   ).toBeLessThanOrEqual(metrics.clientWidth);
+};
+
+export const assertDefaultLaunchWindowLayout = async (
+  electronApp: ElectronApplication,
+  page: Page,
+  contextLabel: string,
+): Promise<void> => {
+  const windowSize = await electronApp.evaluate(({ BrowserWindow }) => {
+    const [mainWindow] = BrowserWindow.getAllWindows();
+    if (!mainWindow) {
+      throw new Error('Expected an active Electron BrowserWindow');
+    }
+    const [width, height] = mainWindow.getSize();
+    return { height, width };
+  });
+
+  expect(
+    windowSize,
+    `Expected default Electron launch window size (${String(DEFAULT_LAUNCH_WINDOW_SIZE.width)}x${String(DEFAULT_LAUNCH_WINDOW_SIZE.height)}) for ${contextLabel}`,
+  ).toEqual(DEFAULT_LAUNCH_WINDOW_SIZE);
+
+  await waitForLayoutStability(page);
+  await assertNoHorizontalOverflow(
+    page,
+    `${contextLabel} (${String(windowSize.width)}x${String(windowSize.height)})`,
+  );
+};
+
+export const assertNoCriticalOrSeriousA11yViolations = async (
+  page: Page,
+  contextLabel: string,
+): Promise<void> => {
+  await waitForLayoutStability(page);
+
+  // WHY: Electron's Playwright context does not support Target.createTarget (context.newPage), which axe's partial finishRun uses.
+  const results = await new AxeBuilder({ page })
+    .setLegacyMode(true)
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+    .analyze();
+
+  const blockingViolations = results.violations
+    .filter(
+      (violation) =>
+        violation.impact !== null &&
+        violation.impact !== undefined &&
+        BLOCKING_A11Y_IMPACTS.has(violation.impact),
+    )
+    .map((violation) => ({
+      help: violation.help,
+      helpUrl: violation.helpUrl,
+      id: violation.id,
+      impact: violation.impact,
+      targets: violation.nodes.map((node) => node.target.join(' ')),
+    }));
+
+  expect(
+    blockingViolations,
+    `Expected zero critical or serious WCAG violations on ${contextLabel}`,
+  ).toEqual([]);
 };
 
 export const captureVisualProof = async (
@@ -398,21 +484,11 @@ export const captureVisualProof = async (
   testInfo: TestInfo,
   name: string,
 ): Promise<string> => {
-  await page.evaluate(async () => {
-    if (document.activeElement instanceof HTMLElement) {
-      document.activeElement.blur();
-    }
-    await document.fonts.ready;
-    await new Promise<void>((resolve) => {
-      requestAnimationFrame(() => {
-        requestAnimationFrame(() => {
-          resolve();
-        });
-      });
-    });
-  });
-
-  await assertNoHorizontalOverflow(page);
+  await waitForLayoutStability(page);
+  await assertNoHorizontalOverflow(
+    page,
+    `${name} (${String(VISUAL_PROOF_VIEWPORT.width)}x${String(VISUAL_PROOF_VIEWPORT.height)})`,
+  );
 
   await fs.mkdir(visualProofDir, { recursive: true });
   const proofPath = path.join(visualProofDir, `${name}.png`);

@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from 'vitest';
 
 import { SETTINGS_VALIDATION_ERRORS } from '@/shared/settings';

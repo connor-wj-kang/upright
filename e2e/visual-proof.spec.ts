@@ -1,6 +1,8 @@
 import type { Page } from '@playwright/test';
 
 import {
+  assertDefaultLaunchWindowLayout,
+  assertNoCriticalOrSeriousA11yViolations,
   captureVisualProof,
   expect,
   setVisualProofWindowSize,
@@ -37,7 +39,6 @@ test.describe('UI visual proof captures', () => {
     electronApp,
     page,
   }, testInfo) => {
-    await setVisualProofWindowSize(electronApp, page);
     await expect(page).toHaveTitle('Upright');
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');
 
@@ -50,6 +51,9 @@ test.describe('UI visual proof captures', () => {
       page.getByRole('link', { name: 'Manage settings' }),
     ).toBeVisible();
 
+    await assertDefaultLaunchWindowLayout(electronApp, page, 'home-en-light');
+
+    await setVisualProofWindowSize(electronApp, page);
     await captureVisualProof(page, testInfo, 'home-en-light');
   });
 
@@ -57,7 +61,6 @@ test.describe('UI visual proof captures', () => {
     electronApp,
     page,
   }, testInfo) => {
-    await setVisualProofWindowSize(electronApp, page);
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');
 
     await page.getByRole('link', { exact: true, name: 'Settings' }).click();
@@ -82,6 +85,13 @@ test.describe('UI visual proof captures', () => {
       page.getByRole('button', { name: 'Save settings' }),
     ).toBeVisible();
 
+    await assertDefaultLaunchWindowLayout(
+      electronApp,
+      page,
+      'settings-en-dark',
+    );
+
+    await setVisualProofWindowSize(electronApp, page);
     await captureVisualProof(page, testInfo, 'settings-en-dark');
   });
 
@@ -89,7 +99,6 @@ test.describe('UI visual proof captures', () => {
     electronApp,
     page,
   }, testInfo) => {
-    await setVisualProofWindowSize(electronApp, page);
     await selectChineseLocale(page);
     await selectTheme(page, '切换主题', '浅色', 'light');
 
@@ -98,6 +107,13 @@ test.describe('UI visual proof captures', () => {
     await expect(page.getByText('浅色', { exact: true })).toBeVisible();
     await expect(page.getByRole('link', { name: '管理设置' })).toBeVisible();
 
+    await assertDefaultLaunchWindowLayout(
+      electronApp,
+      page,
+      'home-zh-cn-light',
+    );
+
+    await setVisualProofWindowSize(electronApp, page);
     await captureVisualProof(page, testInfo, 'home-zh-cn-light');
   });
 
@@ -105,7 +121,6 @@ test.describe('UI visual proof captures', () => {
     electronApp,
     page,
   }, testInfo) => {
-    await setVisualProofWindowSize(electronApp, page);
     await selectChineseLocale(page);
 
     await page.getByRole('link', { exact: true, name: '设置' }).click();
@@ -128,6 +143,60 @@ test.describe('UI visual proof captures', () => {
     );
     await expect(page.getByRole('button', { name: '保存设置' })).toBeVisible();
 
+    await assertDefaultLaunchWindowLayout(
+      electronApp,
+      page,
+      'settings-zh-cn-dark',
+    );
+
+    await setVisualProofWindowSize(electronApp, page);
     await captureVisualProof(page, testInfo, 'settings-zh-cn-dark');
+  });
+});
+
+test.describe('Rendered accessibility and default viewport checks', () => {
+  test('has zero critical or serious WCAG violations on Home in light and dark themes', async ({
+    electronApp,
+    page,
+  }) => {
+    await expect(page.getByText('Welcome, User')).toBeVisible();
+
+    await selectTheme(page, 'Toggle theme', 'Light', 'light');
+    await assertDefaultLaunchWindowLayout(electronApp, page, 'a11y-home-light');
+    await assertNoCriticalOrSeriousA11yViolations(page, 'Home (light theme)');
+
+    await selectTheme(page, 'Toggle theme', 'Dark', 'dark');
+    await assertDefaultLaunchWindowLayout(electronApp, page, 'a11y-home-dark');
+    await assertNoCriticalOrSeriousA11yViolations(page, 'Home (dark theme)');
+  });
+
+  test('has zero critical or serious WCAG violations on Settings in light and dark themes', async ({
+    electronApp,
+    page,
+  }) => {
+    await page.getByRole('link', { exact: true, name: 'Settings' }).click();
+    await expect(page.getByLabel('Display name')).toBeVisible();
+
+    await selectTheme(page, 'Toggle theme', 'Light', 'light');
+    await assertDefaultLaunchWindowLayout(
+      electronApp,
+      page,
+      'a11y-settings-light',
+    );
+    await assertNoCriticalOrSeriousA11yViolations(
+      page,
+      'Settings (light theme)',
+    );
+
+    await selectTheme(page, 'Toggle theme', 'Dark', 'dark');
+    await assertDefaultLaunchWindowLayout(
+      electronApp,
+      page,
+      'a11y-settings-dark',
+    );
+    await assertNoCriticalOrSeriousA11yViolations(
+      page,
+      'Settings (dark theme)',
+    );
   });
 });

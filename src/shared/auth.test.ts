@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { DEFAULT_MIN_PASSWORD_LENGTH } from '@convex-dev/auth/methods/username-password';
 import { describe, expect, it } from 'vitest';
 

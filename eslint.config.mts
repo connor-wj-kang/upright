@@ -15,11 +15,45 @@ import { type Config, defineConfig, globalIgnores } from 'eslint/config';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
+const arbitraryTailwindColorPattern = String.raw`(?:^|[\s:!])(?:bg|text|border(?:-[trblxyse])?|fill|stroke|ring(?:-offset)?|outline|decoration|accent|caret|divide(?:-[xy])?|from|via|to|shadow|placeholder)-\[(?:#[0-9a-f]{3,8}|(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\([^)]*\)|color:[^\]]+)\]`;
+
+const arbitraryTailwindColorSyntaxRule = {
+  message:
+    'Use semantic base-luma Tailwind design tokens instead of arbitrary color values (hex/rgb/hsl/oklch) in className, cn(), or cva().',
+  selector: `:matches(JSXAttribute[name.name="className"], CallExpression[callee.name=/^(?:cn|cva)$/]) :matches(Literal[value=/${arbitraryTailwindColorPattern}/i], TemplateElement[value.raw=/${arbitraryTailwindColorPattern}/i])`,
+};
+
 const exportDefaultFunctionSyntaxRule = {
   message:
     'Use a const arrow function and default export it separately (e.g. const fn = () => ...; export default fn;).',
   selector: 'ExportDefaultDeclaration > FunctionDeclaration',
 };
+
+const insecureWebPreferencesSyntaxRules = [
+  {
+    message:
+      'Electron BrowserWindow webPreferences must not enable nodeIntegration.',
+    selector:
+      ':matches(Property[key.name="nodeIntegration"][value.value=true], Property[key.value="nodeIntegration"][value.value=true])',
+  },
+  {
+    message:
+      'Electron BrowserWindow webPreferences must not disable contextIsolation.',
+    selector:
+      ':matches(Property[key.name="contextIsolation"][value.value=false], Property[key.value="contextIsolation"][value.value=false])',
+  },
+  {
+    message: 'Electron BrowserWindow webPreferences must not disable sandbox.',
+    selector:
+      ':matches(Property[key.name="sandbox"][value.value=false], Property[key.value="sandbox"][value.value=false])',
+  },
+  {
+    message:
+      'Electron BrowserWindow webPreferences must not disable webSecurity.',
+    selector:
+      ':matches(Property[key.name="webSecurity"][value.value=false], Property[key.value="webSecurity"][value.value=false])',
+  },
+];
 
 const rawHtmlUiControlSyntaxRule = {
   message:
@@ -149,6 +183,29 @@ export default defineConfig(
         'error',
         exportDefaultFunctionSyntaxRule,
         rawHtmlUiControlSyntaxRule,
+      ],
+    },
+  },
+  {
+    files: ['src/**/*.{jsx,tsx}'],
+    ignores: ['src/components/ui/**', '**/*.{test,spec}.{jsx,tsx}'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        exportDefaultFunctionSyntaxRule,
+        rawHtmlUiControlSyntaxRule,
+        arbitraryTailwindColorSyntaxRule,
+      ],
+    },
+  },
+  {
+    files: ['src/main.ts', 'src/main/**/*.ts'],
+    ignores: ['**/*.test.ts'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        exportDefaultFunctionSyntaxRule,
+        ...insecureWebPreferencesSyntaxRules,
       ],
     },
   },

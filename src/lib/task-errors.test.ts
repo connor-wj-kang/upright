@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { TASK_ERROR_CODES } from '@convex/taskErrors';
 import { ConvexError } from 'convex/values';
 import { describe, expect, it } from 'vitest';

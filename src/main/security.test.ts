@@ -509,7 +509,7 @@ describe('installCrashHandlers', () => {
       event: 'uncaughtException',
       origin: 'uncaughtException',
     });
-    expect(typeof parsed[0].timestamp).toBe('string');
+    expect(typeof parsed[0]?.timestamp).toBe('string');
 
     expect(parsed[1]).toMatchObject({
       appVersion: '1.2.3',

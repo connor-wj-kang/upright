@@ -41,11 +41,12 @@ When designing, writing, auditing, or debugging Convex backend code in `convex/`
 - **Forms & Validation**: `@tanstack/react-form` + `zod` (share schemas in `src/shared/`).
 - **Backend & Auth**: Convex (`convex/`) + Convex Auth v2 (`@convex-dev/auth` with `auth`, `authPassword`, and `authUsername` components) wired via `ConvexAuthProvider` in `src/components/convex-client-provider.tsx`. Do not manually edit generated `convex/_generated/`.
 - **Persistence**: `electron-store` in the main process (`src/main/`), exposed to the renderer only via typed `contextBridge` IPC in `src/preload.ts` and `src/shared/ipc.ts`.
-- **Testing**: Vitest (`vitest.config.mts` with `convex` in `edge-runtime` via `convex-test` and `renderer` in `jsdom` via Testing Library) and Playwright (`playwright.config.mts`, `e2e/`) launching Electron with isolated `userDataDir` fixtures.
+- **Testing**: Vitest (`vitest.config.mts` with `convex` in `edge-runtime` via `convex-test`, `main` in `node` for `src/main/`, `src/preload`, and `scripts/`, and `renderer` in `jsdom` via Testing Library) and Playwright (`playwright.config.mts`, `e2e/`) launching Electron with isolated `userDataDir` fixtures.
 - **Static Analysis**: Knip (`knip.config.ts`) for dead code/unused dependencies/exports, and Dependency Cruiser (`.dependency-cruiser.mts`) for circular dependency detection and Electron/Convex/renderer architecture boundary enforcement.
-- **Git Hooks & CI/CD**: Commitlint (`commitlint.config.mts`, Conventional Commits), Husky (`.husky/pre-commit` running `lint-staged`, `.husky/commit-msg` running `commitlint`), and GitHub Actions in `.github/workflows/` (`ci.yml`, `post-merge-smoke.yml`, `release-please.yml`, `release.yml`, `deploy-convex.yml`).
-- **Protected-Paths Policy Gate**: Pull requests modifying governance, CI, dependency, static-check, or generated/CLI-owned paths are checked by `scripts/check-protected-paths.mts` (`npm run check:protected-paths`) in `ci.yml` (`protected-paths` job) and require explicit review plus the `allow-protected-paths` PR label to pass.
-- **Post-Merge Smoke & Auto-Revert**: `.github/workflows/post-merge-smoke.yml` runs the packaged ASAR & Fuses smoke suite on pushes to `main` and opens a non-destructive revert PR (with revert-loop guards) if the smoke check fails.
+- **Git Hooks & CI/CD**: Commitlint (`commitlint.config.mts`, Conventional Commits), Husky (`.husky/pre-commit` running `lint-staged`, `.husky/commit-msg` running `commitlint`), and GitHub Actions in `.github/workflows/` (`ci.yml`, `protected-paths.yml`, `security.yml`, `post-merge-smoke.yml`, `preview-convex.yml`, `deploy-convex.yml`, `release-please.yml`, `release.yml`).
+- **Protected-Paths Policy Gate**: Pull requests modifying governance, CI, dependencies, harness/static/test/build configs, `scripts/`, `src/main/security.ts`, `src/components/ui/`, or `convex/_generated/` are checked by `scripts/check-protected-paths.mts` (`npm run check:protected-paths`) in the standalone `.github/workflows/protected-paths.yml` workflow (`Protected Paths Policy` required check) and require explicit review plus the `allow-protected-paths` PR label to pass.
+- **Agent Lifecycle Hooks**: `.agents/hooks.json` invokes `scripts/agent-hooks.mts` (`PreToolUse`, `PostToolUse`, `Stop`) to deny manual edits to CLI-owned/generated directories (`src/components/ui/`, `src/routeTree.gen.ts`, `src/paraglide/`, `convex/_generated/`), require confirmation on protected harness paths and high-risk commands, run immediate `i18n:check` parity feedback on `messages/*.json` edits, and remind agents to run `npm run verify` after code changes.
+- **Post-Merge Smoke & Auto-Revert**: `.github/workflows/post-merge-smoke.yml` runs the packaged ASAR & Fuses smoke suite on pushes to `main` and opens a non-destructive revert PR (with revert-loop guards and a deduplicated `smoke-failure` fallback issue on revert conflict/loop) if the smoke check fails.
 
 ## Repo-Specific Skills & Parallel Worktrees
 
@@ -64,8 +65,10 @@ When designing, writing, auditing, or debugging Convex backend code in `convex/`
 - Run checks before finishing changes:
   ```bash
   npm run worktree:init   # bootstrap fresh worktree (.env.local, isolated UPRIGHT_USER_DATA_DIR, i18n, routes)
-  npm run verify          # single-compile static checks + unit tests (use verify:json for structured output)
-  npm run check:static    # i18n:compile, i18n:check, lint, typecheck (app + convex), knip, depcruise
+  npm run verify:fast     # cached ESLint/Prettier/TypeScript + Vitest --changed for rapid inner-loop iterations (verify:fast:json)
+  npm run verify          # full parallel static checks (incl. routes:check) + unit tests with failure logs in .vite/verify-logs/ (verify:json)
+  npm run check:static    # i18n:compile, i18n:check, routes:check, lint, typecheck (app + convex), knip, depcruise
+  npm run routes:check    # read-only check that src/routeTree.gen.ts matches src/routes/
   npm run routes:generate # regenerate src/routeTree.gen.ts after adding or renaming routes
   npm run test:e2e        # Playwright Electron end-to-end suite (use test:e2e:proof for visual proof PNGs)
   npm run test:e2e:smoke  # packaged ASAR + Fuses smoke test (run after `npm run package`)
