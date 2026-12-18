@@ -11,6 +11,7 @@ import {
   evaluateStop,
   resolveRepoRelativePath,
 } from './agent-hooks.mts';
+import { writeVerifyLastPass } from './verify.mts';
 
 const scriptPath = path.resolve(import.meta.dirname, 'agent-hooks.mts');
 const workspaceRoot = path.resolve(import.meta.dirname, '..');
@@ -138,9 +139,12 @@ describe('agent-hooks', () => {
     ).toEqual({ decision: 'allow' });
   });
 
-  it('tracks edits and verify runs per conversation and gates Stop once without looping', () => {
+  it('tracks edits per conversation and gates Stop against verified pass stamps', () => {
     const artifactDir = fs.mkdtempSync(
       path.join(os.tmpdir(), 'upright-hook-state-'),
+    );
+    const tempWorkspace = fs.mkdtempSync(
+      path.join(os.tmpdir(), 'upright-hook-workspace-'),
     );
     const conversationId = 'conv-123';
 
@@ -152,6 +156,7 @@ describe('agent-hooks', () => {
           conversationId,
           fullyIdle: true,
           terminationReason: 'NO_TOOL_CALL',
+          workspacePaths: [tempWorkspace],
         }),
       ).toEqual({ decision: 'stop' });
 
@@ -161,10 +166,12 @@ describe('agent-hooks', () => {
             artifactDirectoryPath: artifactDir,
             conversationId,
             toolCall: {
-              args: { Path: path.join(workspaceRoot, 'src/routes/index.tsx') },
+              args: {
+                Path: path.join(tempWorkspace, 'src/routes/index.tsx'),
+              },
               name: 'edit_file',
             },
-            workspacePaths: [workspaceRoot],
+            workspacePaths: [tempWorkspace],
           },
           1000,
         ),
@@ -176,6 +183,7 @@ describe('agent-hooks', () => {
         conversationId,
         fullyIdle: true,
         terminationReason: 'NO_TOOL_CALL',
+        workspacePaths: [tempWorkspace],
       });
       expect(blockedStop.decision).toBe('continue');
       expect(blockedStop.reason).toContain('src/routes/index.tsx');
@@ -187,6 +195,7 @@ describe('agent-hooks', () => {
           conversationId,
           fullyIdle: true,
           terminationReason: 'NO_TOOL_CALL',
+          workspacePaths: [tempWorkspace],
         }),
       ).toEqual({ decision: 'stop' });
 
@@ -195,12 +204,11 @@ describe('agent-hooks', () => {
           {
             artifactDirectoryPath: artifactDir,
             conversationId,
-            error: 'exit status 1',
             toolCall: {
               args: { CommandLine: 'npm run verify' },
               name: 'run_command',
             },
-            workspacePaths: [workspaceRoot],
+            workspacePaths: [tempWorkspace],
           },
           1500,
         ),
@@ -213,23 +221,15 @@ describe('agent-hooks', () => {
           conversationId,
           fullyIdle: true,
           terminationReason: 'NO_TOOL_CALL',
+          workspacePaths: [tempWorkspace],
         }).decision,
       ).toBe('continue');
 
-      expect(
-        evaluatePostToolUse(
-          {
-            artifactDirectoryPath: artifactDir,
-            conversationId,
-            toolCall: {
-              args: { CommandLine: 'npm run verify:fast' },
-              name: 'run_command',
-            },
-            workspacePaths: [workspaceRoot],
-          },
-          2000,
-        ),
-      ).toEqual({});
+      writeVerifyLastPass(tempWorkspace, {
+        fast: true,
+        finishedAt: 1800,
+        startedAt: 900,
+      });
 
       expect(
         evaluateStop({
@@ -238,10 +238,29 @@ describe('agent-hooks', () => {
           conversationId,
           fullyIdle: true,
           terminationReason: 'NO_TOOL_CALL',
+          workspacePaths: [tempWorkspace],
+        }).decision,
+      ).toBe('continue');
+
+      writeVerifyLastPass(tempWorkspace, {
+        fast: true,
+        finishedAt: 2400,
+        startedAt: 2000,
+      });
+
+      expect(
+        evaluateStop({
+          artifactDirectoryPath: artifactDir,
+          continuationActive: false,
+          conversationId,
+          fullyIdle: true,
+          terminationReason: 'NO_TOOL_CALL',
+          workspacePaths: [tempWorkspace],
         }),
       ).toEqual({ decision: 'stop' });
     } finally {
       fs.rmSync(artifactDir, { force: true, recursive: true });
+      fs.rmSync(tempWorkspace, { force: true, recursive: true });
     }
   });
 

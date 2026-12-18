@@ -1,4 +1,6 @@
 import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import process from 'node:process';
 import { describe, expect, it } from 'vitest';
@@ -8,8 +10,11 @@ import {
   buildVerifyPlan,
   getDefaultConcurrency,
   parseVerifyArgs,
+  readVerifyLastPass,
   runWithConcurrency,
   sanitizeStepLogName,
+  VERIFY_LAST_PASS_REL_PATH,
+  writeVerifyLastPass,
 } from './verify.mts';
 
 const scriptPath = path.resolve(import.meta.dirname, 'verify.mts');
@@ -240,5 +245,35 @@ describe('verify helpers', () => {
     };
     expect(parsed.ok).toBe(false);
     expect(parsed.error).toContain('--invalid-flag');
+  });
+
+  it('persists and reads valid verify last-pass stamps while ignoring missing or corrupt files', () => {
+    const tempRoot = fs.mkdtempSync(
+      path.join(os.tmpdir(), 'upright-verify-stamp-'),
+    );
+
+    try {
+      expect(readVerifyLastPass(tempRoot)).toBeNull();
+
+      writeVerifyLastPass(tempRoot, {
+        fast: true,
+        finishedAt: 2500,
+        startedAt: 2000,
+      });
+      expect(readVerifyLastPass(tempRoot)).toEqual({
+        fast: true,
+        finishedAt: 2500,
+        startedAt: 2000,
+      });
+
+      const stampPath = path.join(tempRoot, VERIFY_LAST_PASS_REL_PATH);
+      fs.writeFileSync(stampPath, '{"fast":true,"startedAt":"bad"}\n', 'utf8');
+      expect(readVerifyLastPass(tempRoot)).toBeNull();
+
+      fs.writeFileSync(stampPath, 'not-json', 'utf8');
+      expect(readVerifyLastPass(tempRoot)).toBeNull();
+    } finally {
+      fs.rmSync(tempRoot, { force: true, recursive: true });
+    }
   });
 });

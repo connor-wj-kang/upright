@@ -40,6 +40,7 @@
 /convex/schema.ts @connor-wj-kang
 /convex/auth.ts @connor-wj-kang
 /convex/auth.config.ts @connor-wj-kang
+/src/main.ts @connor-wj-kang
 /src/main/security.ts @connor-wj-kang
 /src/preload.ts @connor-wj-kang
 /src/shared/ipc.ts @connor-wj-kang

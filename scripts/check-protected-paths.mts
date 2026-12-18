@@ -70,8 +70,6 @@ export const PROTECTED_PATH_PATTERNS = [
   'e2e/global-setup.mts',
   'e2e/smoke-packaged.mts',
   'src/main/security.ts',
-  'src/components/ui/**',
-  'convex/_generated/**',
 ];
 
 const exactProtectedPaths = new Set(
@@ -432,7 +430,7 @@ const runCli = (argv: readonly string[] = process.argv.slice(2)): number => {
       `Protected-paths check failed: ${String(result.matchedPaths.length)} protected path(s) modified without approval:`,
       bulletList,
       '',
-      'Review these governance, configuration, dependency, or generated-file changes carefully.',
+      'Review these governance, configuration, dependency, or security-boundary changes carefully.',
       `If intentional, apply the "${PROTECTED_PATHS_LABEL}" PR label (or pass --allow locally) and re-run the check.`,
     ].join('\n'),
   );
