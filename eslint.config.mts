@@ -63,11 +63,17 @@ const rawHtmlUiControlSyntaxRule = {
 };
 
 const typeScriptFiles = ['**/*.{ts,tsx,mts,cts}'];
+const reactSourceFiles = ['src/**/*.{ts,tsx}'];
+const reactSourceIgnores = ['src/main.ts', 'src/main/**', 'src/preload.ts'];
+const reactJsxFiles = ['src/**/*.{jsx,tsx}'];
 const convexRecommendedConfigs = convexPlugin.configs.recommended as Config[];
 const jsxA11yRecommendedConfig = jsxA11y.configs
   .recommended as unknown as Config;
-const tailwindcssRecommendedConfig = tailwindcss.configs
-  .recommended as unknown as Config | Config[];
+const tailwindcssRecommendedConfigs = (Array.isArray(
+  tailwindcss.configs.recommended,
+)
+  ? tailwindcss.configs.recommended
+  : [tailwindcss.configs.recommended]) as unknown as Config[];
 
 export default defineConfig(
   globalIgnores([
@@ -100,15 +106,28 @@ export default defineConfig(
       '@typescript-eslint/consistent-type-definitions': ['error', 'type'],
     },
   },
-  reactHooks.configs.flat.recommended,
-  reactRefresh.configs.vite(),
-  ...pluginRouter.configs['flat/react-recommended'],
+  {
+    extends: [
+      reactHooks.configs.flat.recommended,
+      reactRefresh.configs.vite(),
+      ...pluginRouter.configs['flat/react-recommended'],
+    ],
+    files: reactSourceFiles,
+    ignores: reactSourceIgnores,
+  },
   ...convexRecommendedConfigs,
   perfectionist.configs['recommended-natural'],
-  tailwindcssRecommendedConfig,
   {
-    ...jsxA11yRecommendedConfig,
-    files: ['src/**/*.{jsx,tsx}'],
+    extends: [...tailwindcssRecommendedConfigs, jsxA11yRecommendedConfig],
+    files: reactJsxFiles,
+    rules: {
+      'tailwindcss/classnames-order': 'off',
+    },
+    settings: {
+      tailwindcss: {
+        cssConfigPath: './src/index.css',
+      },
+    },
   },
   {
     plugins: {
@@ -160,12 +179,6 @@ export default defineConfig(
         },
       ],
       'prefer-const': 'error',
-      'tailwindcss/classnames-order': 'off',
-    },
-    settings: {
-      tailwindcss: {
-        cssConfigPath: './src/index.css',
-      },
     },
   },
   {
@@ -229,10 +242,9 @@ export default defineConfig(
     },
   },
   {
-    files: ['e2e/**/*.{ts,mts}', 'convex/**/*.ts'],
+    files: ['e2e/**/*.{ts,mts}'],
     rules: {
       'no-empty-pattern': 'off',
-      'react-hooks/rules-of-hooks': 'off',
     },
   },
   {

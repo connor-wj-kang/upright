@@ -100,8 +100,6 @@ describe('check-protected-paths helpers', () => {
       'e2e/global-setup.mts',
       'e2e/smoke-packaged.mts',
       'src/main/security.ts',
-      'src/components/ui/**',
-      'convex/_generated/**',
     ]);
   });
 
@@ -158,10 +156,6 @@ describe('check-protected-paths helpers', () => {
       'e2e/global-setup.mts',
       'e2e/smoke-packaged.mts',
       'src/main/security.ts',
-      'src/components/ui/button.tsx',
-      'src/components/ui/nested/item.tsx',
-      'convex/_generated/api.d.ts',
-      'convex/_generated/server.js',
     ];
 
     for (const sample of protectedSamples) {
@@ -175,10 +169,12 @@ describe('check-protected-paths helpers', () => {
       '.',
       'src/routes/index.tsx',
       'src/components/app-shell.tsx',
+      'src/components/ui/button.tsx',
       'src/components/ui-extra/button.tsx',
       'src/AGENTS.md',
       'packages/sub/package.json',
       'convex/users.ts',
+      'convex/_generated/api.d.ts',
       'convex/_generated_backup/api.ts',
       '.github-extra/workflows/ci.yml',
       '.agents-notes/readme.md',
@@ -197,17 +193,17 @@ describe('check-protected-paths helpers', () => {
   it('normalizes, deduplicates, and sorts matched protected paths', () => {
     const matched = findProtectedPaths([
       'src/routes/index.tsx',
-      'src\\components\\ui\\button.tsx',
+      'src\\main\\security.ts',
       './package.json',
       'package.json',
       '.github\\workflows\\ci.yml',
-      'src/routes/../components/ui/button.tsx',
+      'src/routes/../main/security.ts',
     ]);
 
     expect(matched).toEqual([
       '.github/workflows/ci.yml',
       'package.json',
-      'src/components/ui/button.tsx',
+      'src/main/security.ts',
     ]);
   });
 
@@ -312,12 +308,12 @@ describe('check-protected-paths CLI', () => {
 
   it('exits 1 and prints matched paths and label instructions without --allow', () => {
     const result = runCli({
-      args: ['--files', 'src/index.ts,AGENTS.md,src\\components\\ui\\card.tsx'],
+      args: ['--files', 'src/index.ts,AGENTS.md,src\\main\\security.ts'],
     });
 
     expect(result.status).toBe(1);
     expect(result.stderr).toContain('AGENTS.md');
-    expect(result.stderr).toContain('src/components/ui/card.tsx');
+    expect(result.stderr).toContain('src/main/security.ts');
     expect(result.stderr).toContain('allow-protected-paths');
   });
 
@@ -335,10 +331,10 @@ describe('check-protected-paths CLI', () => {
   it('reads newline-separated file lists from stdin and handles empty stdin', () => {
     const blocked = runCli({
       args: [],
-      input: 'src/app.tsx\nconvex/_generated/api.d.ts\n',
+      input: 'src/app.tsx\nscripts/verify.mts\n',
     });
     expect(blocked.status).toBe(1);
-    expect(blocked.stderr).toContain('convex/_generated/api.d.ts');
+    expect(blocked.stderr).toContain('scripts/verify.mts');
 
     const empty = runCli({
       args: [],

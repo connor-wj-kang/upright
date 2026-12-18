@@ -8,6 +8,7 @@ import {
   normalizeRepoPath,
   PROTECTED_PATHS_LABEL,
 } from './check-protected-paths.mts';
+import { readVerifyLastPass } from './verify.mts';
 
 export type PostToolUseOutput = {
   overwriteResult?: string;
@@ -26,7 +27,6 @@ export type StopOutput = {
 type ConversationVerifyState = {
   lastEditAt: number;
   lastEditedPath: string;
-  lastVerifyPassedAt: number;
 };
 
 type HookPayload = {
@@ -92,8 +92,6 @@ const PROD_CONVEX_DEPLOY_PATTERN =
   /\b(?:npm\s+run\s+convex:deploy|(?:npx\s+)?convex\s+deploy\b)/u;
 const DESTRUCTIVE_GIT_PATTERN =
   /\bgit\s+push\b[^;&|\n]*(?:\s--force(?:-with-lease)?\b|\s-f(?:\s|$))|\bgit\s+reset\s+--hard\b/u;
-const VERIFY_COMMAND_PATTERN =
-  /\bnpm\s+run\s+(?:--silent\s+)?(?:verify(?::json|:fast|:fast:json)?|check:static)\b|\bnode\s+scripts\/verify\.mts\b/u;
 
 const VERIFY_TRACKED_PATH_PATTERN =
   /^(?:src|convex|e2e|scripts|messages)\/|^(?:[^/]+\.(?:[cm]?ts|[cm]?js|json))$/u;
@@ -296,13 +294,7 @@ export const evaluatePostToolUse = (
       VERIFY_TRACKED_PATH_PATTERN.test(repoRelative)
     ) {
       const state = readVerifyState(statePath);
-      const current = state[conversationId] ?? {
-        lastEditAt: 0,
-        lastEditedPath: repoRelative,
-        lastVerifyPassedAt: 0,
-      };
       state[conversationId] = {
-        ...current,
         lastEditAt: now,
         lastEditedPath: repoRelative,
       };
@@ -332,23 +324,6 @@ export const evaluatePostToolUse = (
     return {};
   }
 
-  if (toolName === 'run_command' && conversationId && statePath) {
-    const commandLine = extractCommandLine(args);
-    if (commandLine && VERIFY_COMMAND_PATTERN.test(commandLine)) {
-      const state = readVerifyState(statePath);
-      const current = state[conversationId] ?? {
-        lastEditAt: 0,
-        lastEditedPath: '',
-        lastVerifyPassedAt: 0,
-      };
-      state[conversationId] = {
-        ...current,
-        lastVerifyPassedAt: now,
-      };
-      writeVerifyState(statePath, state);
-    }
-  }
-
   return {};
 };
 
@@ -373,7 +348,8 @@ export const evaluateStop = (payload: HookPayload): StopOutput => {
     return { decision: 'stop' };
   }
 
-  if (entry.lastVerifyPassedAt >= entry.lastEditAt) {
+  const lastVerifyPass = readVerifyLastPass(resolveWorkspaceRoot(payload));
+  if (lastVerifyPass && lastVerifyPass.startedAt >= entry.lastEditAt) {
     return { decision: 'stop' };
   }
 

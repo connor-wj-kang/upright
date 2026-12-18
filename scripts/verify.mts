@@ -13,6 +13,12 @@ export type VerifyCliOptions = {
   staticOnly: boolean;
 };
 
+export type VerifyLastPassRecord = {
+  fast: boolean;
+  finishedAt: number;
+  startedAt: number;
+};
+
 export type VerifyStep = {
   args: string[];
   command: string;
@@ -47,6 +53,7 @@ const defaultRootDir = path.resolve(import.meta.dirname, '..');
 const isWindows = process.platform === 'win32';
 const VERIFY_LOGS_REL_DIR = '.vite/verify-logs';
 const VERIFY_CACHE_REL_DIR = '.vite/verify-cache';
+export const VERIFY_LAST_PASS_REL_PATH = '.vite/verify-last-pass.json';
 
 const ansiEscapePattern = new RegExp(
   `${String.fromCharCode(0x1b)}\\[[0-9;]*m`,
@@ -384,6 +391,45 @@ const hasGitHeadCommit = (rootDir: string): boolean => {
   return result.status === 0;
 };
 
+export const readVerifyLastPass = (
+  rootDir: string,
+): null | VerifyLastPassRecord => {
+  const stampPath = path.join(rootDir, VERIFY_LAST_PASS_REL_PATH);
+  try {
+    const raw = fs.readFileSync(stampPath, 'utf8');
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return null;
+    }
+    const candidate = parsed as Record<string, unknown>;
+    if (
+      typeof candidate.fast !== 'boolean' ||
+      typeof candidate.finishedAt !== 'number' ||
+      !Number.isFinite(candidate.finishedAt) ||
+      typeof candidate.startedAt !== 'number' ||
+      !Number.isFinite(candidate.startedAt)
+    ) {
+      return null;
+    }
+    return {
+      fast: candidate.fast,
+      finishedAt: candidate.finishedAt,
+      startedAt: candidate.startedAt,
+    };
+  } catch {
+    return null;
+  }
+};
+
+export const writeVerifyLastPass = (
+  rootDir: string,
+  record: VerifyLastPassRecord,
+): void => {
+  const stampPath = path.join(rootDir, VERIFY_LAST_PASS_REL_PATH);
+  fs.mkdirSync(path.dirname(stampPath), { recursive: true });
+  fs.writeFileSync(stampPath, `${JSON.stringify(record, null, 2)}\n`, 'utf8');
+};
+
 const writeFailureLog = (
   rootDir: string,
   stepName: string,
@@ -536,6 +582,7 @@ const runCli = async (
     staticOnly: options.staticOnly,
   });
 
+  const startedAt = Date.now();
   const totalStart = performance.now();
   const results: VerifyStepResult[] = [];
   let aborted = false;
@@ -572,6 +619,13 @@ const runCli = async (
 
   const durationMs = Math.round(performance.now() - totalStart);
   const ok = results.every((step) => step.ok);
+  if (ok && !options.staticOnly) {
+    writeVerifyLastPass(rootDir, {
+      fast: options.fast,
+      finishedAt: Date.now(),
+      startedAt,
+    });
+  }
 
   if (options.json) {
     console.log(
