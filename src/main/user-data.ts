@@ -116,6 +116,9 @@ const readEnvValueFromFile = (
 export const hasExplicitUserDataDirArg = (argv: readonly string[]): boolean => {
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
+    if (arg === undefined) {
+      continue;
+    }
     if (arg === '--') {
       break;
     }

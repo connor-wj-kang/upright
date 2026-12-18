@@ -16,7 +16,7 @@ Use this workflow when creating or modifying routes in `src/routes/` or forms/vi
 1. **Follow the two-stage UI design workflow within `shadcn/ui` (`base-luma`) rules**
    - Establish layout direction and user flows with `.agents/skills/ui-taste/SKILL.md`, then audit hierarchy, spacing, contrast, and alignment with `.agents/skills/refactoring-ui/SKILL.md`.
    - Compose screens strictly from `shadcn/ui` primitives in `src/components/ui/`, Lucide icons, and standard Tailwind layout utilities. Add missing primitives via `npx shadcn@latest add <component>`; never manually edit `src/components/ui/`.
-   - Never render raw HTML UI controls (`<input>`, `<button>`, `<select>`, `<textarea>`, `<label>`, `<hr>`, `<table>`, `<dialog>`) in `src/**/*.{jsx,tsx}` — ESLint enforces this alongside `jsx-a11y-x`.
+   - Never render raw HTML UI controls (`<input>`, `<button>`, `<select>`, `<textarea>`, `<label>`, `<hr>`, `<table>`, `<dialog>`) or arbitrary Tailwind color classes (e.g. `bg-[#...]`, `text-[rgb(...)]`) in `src/**/*.{jsx,tsx}` — ESLint mechanically enforces both alongside `jsx-a11y-x` to preserve `base-luma` tokens.
 
 2. **Add or update the TanStack Router route**
    - Create or edit files under `src/routes/` using `createFileRoute('/...')({ component: PageComponent })` with named `export const Route` (see `src/routes/settings.tsx` and `src/routes/index.tsx`).
@@ -34,7 +34,7 @@ Use this workflow when creating or modifying routes in `src/routes/` or forms/vi
    - Set `data-invalid`, `aria-invalid`, and `aria-describedby` on invalid fields, and map Zod error codes to localized messages via `localizeFieldErrors(...)` in `src/lib/i18n-labels.ts`.
 
 4. **Maintain strict Paraglide i18n parity (`en` and `zh-CN`)**
-   - Add every user-facing string to both `messages/en.json` and `messages/zh-CN.json` with identical keys and identical `{placeholder}` tokens.
+   - Add every user-facing string to both `messages/en.json` and `messages/zh-CN.json` with identical keys, non-empty values, and identical `{placeholder}` tokens (`i18n:check` also rejects empty/whitespace-only values and unused/orphaned keys across `src/`).
    - Read messages via `useLocale()` (`const { locale, t } = useLocale(); t(m.some_key)`) or `<ParaglideMessage>` from `@inlang/paraglide-js-react`. Never use dynamic message key indexing (`paraglide/no-dynamic-message-access`).
    - Compile and check parity (never manually edit `src/paraglide/`):
      ```bash

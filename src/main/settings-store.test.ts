@@ -89,7 +89,8 @@ describe('registerSettingsIpc', () => {
     registerSettingsIpc();
 
     expect(electronMocks.storeInstances).toHaveLength(1);
-    expect(electronMocks.storeInstances[0].options).toEqual({
+    const [storeInstance] = electronMocks.storeInstances;
+    expect(storeInstance?.options).toEqual({
       defaults: defaultSettings,
       name: 'settings',
     });
@@ -141,7 +142,7 @@ describe('registerSettingsIpc', () => {
     };
 
     expect(saved).toEqual(expected);
-    expect(electronMocks.storeInstances[0].store).toEqual(expected);
+    expect(electronMocks.storeInstances[0]?.store).toEqual(expected);
     expect(electronMocks.nativeTheme.themeSource).toBe('dark');
     expect(getSettings({})).toEqual(expected);
 
@@ -179,7 +180,7 @@ describe('registerSettingsIpc', () => {
       expect(() => saveSettings({}, payload)).toThrow(ZodError);
     }
 
-    expect(electronMocks.storeInstances[0].store).toEqual(defaultSettings);
+    expect(electronMocks.storeInstances[0]?.store).toEqual(defaultSettings);
     expect(electronMocks.nativeTheme.themeSource).toBe('system');
     expect(getSettings({})).toEqual(defaultSettings);
   });
@@ -198,7 +199,11 @@ describe('registerSettingsIpc', () => {
     const getSettings = getHandler(SETTINGS_IPC_CHANNELS.get);
     expect(getSettings({})).toEqual(defaultSettings);
 
-    electronMocks.storeInstances[0].store = {
+    const [storeInstance] = electronMocks.storeInstances;
+    if (!storeInstance) {
+      throw new Error('Expected store instance to be initialized');
+    }
+    storeInstance.store = {
       ...defaultSettings,
       theme: 'corrupted-later',
     };

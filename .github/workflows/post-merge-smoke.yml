@@ -22,16 +22,16 @@ jobs:
       contents: read
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
       - name: Setup Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           cache: npm
           node-version-file: .nvmrc
 
       - name: Cache Electron binaries
-        uses: actions/cache@v4
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           key: electron-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
           path: ~/.cache/electron
@@ -53,24 +53,27 @@ jobs:
   auto-revert:
     name: Open Auto-Revert PR
     needs: smoke
-    if: failure() && github.event_name == 'push' && !startsWith(github.event.head_commit.message, 'revert:') && !startsWith(github.event.head_commit.message, 'Revert ')
+    if: failure() && github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: write
+      issues: write
       pull-requests: write
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           fetch-depth: 0
           ref: main
           token: ${{ secrets.RELEASE_PLEASE_TOKEN || secrets.GITHUB_TOKEN }}
 
-      - name: Create revert branch and open PR
+      - name: Create revert PR or fallback issue
         env:
           GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN || secrets.GITHUB_TOKEN }}
+          HAS_RELEASE_PLEASE_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN != '' }}
+          ISSUE_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           TARGET_SHA: ${{ github.sha }}
         run: |
@@ -80,8 +83,65 @@ jobs:
           BRANCH_NAME="revert/smoke-${SHORT_SHA}"
           COMMIT_SUBJECT="$(git log -1 --format=%s "$TARGET_SHA")"
 
+          open_fallback_issue() {
+            local reason="$1"
+            local has_label="false"
+            local existing_issue_url=""
+            local issue_title="smoke-failure: manual intervention needed for ${SHORT_SHA}"
+            local issue_body
+            issue_body="$(printf '%s\n' \
+              "## Post-Merge Smoke Failure Requires Manual Intervention" \
+              "" \
+              "The post-merge packaged ASAR & Fuses smoke check failed on \`main\` for commit \`${TARGET_SHA}\` (\`${COMMIT_SUBJECT}\`), and automated revert could not complete." \
+              "" \
+              "- **Reason**: ${reason}" \
+              "- **Failed workflow run**: ${RUN_URL}" \
+              "- **Failing commit**: ${TARGET_SHA}" \
+              "- **Revert branch**: \`${BRANCH_NAME}\`" \
+              "" \
+              "### Next Steps" \
+              "- Inspect the failed smoke run logs at ${RUN_URL}." \
+              "- Revert \`${TARGET_SHA}\` manually on \`main\` (or land a forward fix)." \
+              "- If the fix modifies protected paths, apply the \`allow-protected-paths\` label after review so the \`Protected Paths Policy\` CI check passes.")"
+
+            if GH_TOKEN="$ISSUE_TOKEN" gh api "repos/${GH_REPO}/labels/smoke-failure" >/dev/null 2>&1; then
+              has_label="true"
+            elif GH_TOKEN="$ISSUE_TOKEN" gh label create "smoke-failure" \
+              --color "B60205" \
+              --description "Post-merge smoke test failure requiring manual intervention" >/dev/null 2>&1 \
+              || GH_TOKEN="$ISSUE_TOKEN" gh api "repos/${GH_REPO}/labels/smoke-failure" >/dev/null 2>&1; then
+              has_label="true"
+            else
+              echo "::warning::Could not verify or create label 'smoke-failure'; opening fallback issue without label."
+            fi
+
+            local list_args=(--state open --limit 100 --json url,title,body)
+            if [ "$has_label" = "true" ]; then
+              list_args+=(--label "smoke-failure")
+            fi
+
+            existing_issue_url="$(
+              GH_TOKEN="$ISSUE_TOKEN" gh issue list "${list_args[@]}" \
+                | jq -r --arg sha "$TARGET_SHA" --arg short_sha "$SHORT_SHA" \
+                  '[.[] | select(((.body // "") | contains($sha)) or (((.title // "") | startswith("smoke-failure:")) and ((.title // "") | contains($short_sha))))][0].url // ""'
+            )"
+
+            if [ -n "$existing_issue_url" ]; then
+              echo "Skipping fallback issue creation: open smoke-failure issue already exists for ${SHORT_SHA} (${existing_issue_url})."
+              return 0
+            fi
+
+            local create_args=(--title "$issue_title" --body "$issue_body")
+            if [ "$has_label" = "true" ]; then
+              create_args+=(--label "smoke-failure")
+            fi
+
+            GH_TOKEN="$ISSUE_TOKEN" gh issue create "${create_args[@]}"
+          }
+
           if printf '%s\n' "$COMMIT_SUBJECT" | grep -Eq '^(revert(\([^)]+\))?!?:|Revert )'; then
-            echo "Skipping auto-revert: commit ${SHORT_SHA} is already a revert (${COMMIT_SUBJECT})."
+            echo "::warning::Skipping auto-revert: commit ${SHORT_SHA} is already a revert (${COMMIT_SUBJECT}). Opening fallback issue instead."
+            open_fallback_issue "Commit \`${SHORT_SHA}\` is already a revert (\`${COMMIT_SUBJECT}\`), so automatic revert was skipped to prevent a revert loop."
             exit 0
           fi
 
@@ -92,7 +152,8 @@ jobs:
           fi
 
           if git ls-remote --exit-code --heads origin "$BRANCH_NAME" >/dev/null 2>&1; then
-            echo "::warning::Skipping auto-revert: branch ${BRANCH_NAME} already exists on origin without an open PR."
+            echo "::warning::Skipping auto-revert: branch ${BRANCH_NAME} already exists on origin without an open PR. Opening fallback issue instead."
+            open_fallback_issue "Revert branch \`${BRANCH_NAME}\` already exists on \`origin\` without an open pull request, so automatic revert could not proceed safely."
             exit 0
           fi
 
@@ -110,11 +171,16 @@ jobs:
 
           if ! git revert "${revert_args[@]}"; then
             git revert --abort >/dev/null 2>&1 || true
-            echo "::error::Automatic git revert of ${TARGET_SHA} hit merge conflicts. Revert manually after inspecting ${RUN_URL}."
+            echo "::error::Automatic git revert of ${TARGET_SHA} hit merge conflicts. Opening fallback issue; revert manually after inspecting ${RUN_URL}."
+            open_fallback_issue "Automatic \`git revert\` of \`${TARGET_SHA}\` hit merge conflicts against \`origin/main\`."
             exit 1
           fi
 
           git push origin "HEAD:refs/heads/${BRANCH_NAME}"
+
+          if [ "$HAS_RELEASE_PLEASE_TOKEN" != "true" ]; then
+            echo "::warning::RELEASE_PLEASE_TOKEN is not configured; falling back to GITHUB_TOKEN to open the revert PR. PRs created with GITHUB_TOKEN do not automatically trigger ci.yml workflows—close and reopen the PR or push a commit to run CI checks."
+          fi
 
           PR_TITLE="revert: undo ${SHORT_SHA} after post-merge smoke failure"
           PR_BODY="$(cat <<EOF
@@ -132,8 +198,12 @@ jobs:
           EOF
           )"
 
-          gh pr create \
+          if ! gh pr create \
             --base main \
             --head "$BRANCH_NAME" \
             --title "$PR_TITLE" \
-            --body "$PR_BODY"
+            --body "$PR_BODY"; then
+            echo "::error::Failed to create auto-revert PR for ${TARGET_SHA}. Opening fallback issue."
+            open_fallback_issue "Pushed revert branch \`${BRANCH_NAME}\`, but \`gh pr create\` failed."
+            exit 1
+          fi

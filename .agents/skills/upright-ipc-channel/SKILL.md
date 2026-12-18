@@ -46,7 +46,7 @@ Follow this end-to-end procedure whenever introducing or changing a renderer-to-
 
 1. Fast main-process test loop:
    ```bash
-   npx vitest run --project main
+   npm run test:main
    ```
 2. Full static boundary check (ESLint, TypeScript, Knip, Dependency Cruiser) + all unit tests:
    ```bash

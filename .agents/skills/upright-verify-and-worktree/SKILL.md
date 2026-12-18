@@ -34,22 +34,24 @@ In a newly created git worktree:
 
 ## 2. Fast Inner-Loop Verification
 
-- **Single-command static + unit check (human-readable)**:
+- **Rapid cached inner-loop check (ESLint/Prettier/TypeScript caches + `vitest --changed`)**:
+  ```bash
+  npm run verify:fast
+  npm run --silent verify:fast:json
+  ```
+- **Full parallel static + unit check (required pre-PR gate; includes `routes:check` and writes full failure logs to `.vite/verify-logs/`)**:
   ```bash
   npm run verify
-  ```
-- **Machine-readable JSON output (for agents/automation)**:
-  ```bash
   npm run --silent verify:json
   ```
-- **Static checks only** (single Paraglide compile + `i18n:check`, `eslint --max-warnings=0`, `prettier --check`, `tsc --noEmit`, `typecheck:convex`, `knip`, `depcruise src convex e2e`):
+- **Static checks only** (single Paraglide compile + `i18n:check`, `routes:check`, `eslint --max-warnings=0`, `prettier --check`, `tsc --noEmit`, `typecheck:convex`, `knip`, `depcruise src convex e2e`):
   ```bash
   npm run check:static
   ```
 - **Targeted Vitest suites & coverage**:
   ```bash
   npm run test:convex                 # edge-runtime via convex-test
-  npx vitest run --project main       # node main-process / preload tests
+  npm run test:main                   # node main-process, preload, and scripts tests
   npm run test:renderer               # jsdom React / store tests
   npm run test:coverage               # enforces vitest.config.mts V8 thresholds
   ```
@@ -60,12 +62,12 @@ In a newly created git worktree:
   ```bash
   npm run test:e2e
   ```
-  `e2e/fixtures.ts` launches Electron against an isolated temp `--user-data-dir`, blocks local `.env*`/`VITE_*`/`CONVEX_*` bleed (set `E2E_CONVEX_URL` explicitly if testing against a live Convex backend), fails on any renderer `pageerror` or `console.error`, and captures traces/screenshots on failure.
-- **Deterministic visual proof screenshots**:
+  `e2e/fixtures.ts` launches Electron against an isolated temp `--user-data-dir`, blocks local `.env*`/`VITE_*`/`CONVEX_*` bleed (set `E2E_CONVEX_URL` explicitly to run the full-stack auth + tasks flow in `e2e/convex-auth-tasks.spec.ts`, which skips cleanly offline), fails on any renderer `pageerror` or `console.error`, and captures traces/screenshots on failure.
+- **Deterministic visual proof screenshots & rendered accessibility**:
   ```bash
   npm run test:e2e:proof
   ```
-  Runs `e2e/visual-proof.spec.ts` to capture `home-en-light.png`, `settings-en-dark.png`, `home-zh-cn-light.png`, and `settings-zh-cn-dark.png` under `test-results/visual-proof/`, asserting zero horizontal overflow and zero runtime errors. Inspect these screenshots before finishing UI changes.
+  Runs `e2e/visual-proof.spec.ts` to verify zero horizontal overflow at the default 800x600 launch window size, capture `home-en-light.png`, `settings-en-dark.png`, `home-zh-cn-light.png`, and `settings-zh-cn-dark.png` at 1280x800 under `test-results/visual-proof/`, and assert zero critical or serious WCAG 2.0/2.1 A/AA violations via `@axe-core/playwright` on Home and Settings in both light and dark themes. Inspect these screenshots before finishing UI changes.
 
 ## 4. Packaged ASAR & Fuses Smoke Verification
 
