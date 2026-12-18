@@ -49,7 +49,7 @@ const SignedInAccountMenu = () => {
           </Button>
         }
       />
-      <DropdownMenuContent align="end">
+      <DropdownMenuContent align="start" side="top">
         <DropdownMenuGroup>
           <DropdownMenuLabel>
             {user?.username

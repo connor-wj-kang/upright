@@ -1,13 +1,62 @@
+import { z } from 'zod';
+
 import type { AppSettings } from './settings';
+
+export const MEDIAPIPE_ASSET_SCHEME = 'upright-asset';
+export const MEDIAPIPE_ASSET_HOST = 'mediapipe';
+
+export const resolveMediaPipeBaseUrl = (
+  protocol: string = globalThis.location?.protocol ?? 'file:',
+): string =>
+  protocol === 'http:' || protocol === 'https:'
+    ? `/${MEDIAPIPE_ASSET_HOST}`
+    : `${MEDIAPIPE_ASSET_SCHEME}://${MEDIAPIPE_ASSET_HOST}`;
+
+export const POSTURE_NOTIFICATION_TITLE_MAX_LENGTH = 120;
+export const POSTURE_NOTIFICATION_BODY_MAX_LENGTH = 500;
+
+export const postureNotificationPayloadSchema = z.object({
+  body: z.string().trim().min(1).max(POSTURE_NOTIFICATION_BODY_MAX_LENGTH),
+  title: z.string().trim().min(1).max(POSTURE_NOTIFICATION_TITLE_MAX_LENGTH),
+});
+
+export type PostureNotificationPayload = z.infer<
+  typeof postureNotificationPayloadSchema
+>;
+
+export const CAMERA_PERMISSION_STATUSES = [
+  'denied',
+  'granted',
+  'not-determined',
+  'restricted',
+  'unknown',
+] as const;
+
+export const cameraPermissionStatusSchema = z.enum(CAMERA_PERMISSION_STATUSES);
+
+export type CameraPermissionStatus = z.infer<
+  typeof cameraPermissionStatusSchema
+>;
 
 export const SETTINGS_IPC_CHANNELS = {
   get: 'settings:get',
   save: 'settings:save',
 } as const;
 
+export const POSTURE_IPC_CHANNELS = {
+  getCameraPermission: 'posture:camera-permission-get',
+  notify: 'posture:notify',
+  requestCameraPermission: 'posture:camera-permission-request',
+} as const;
+
 export type ElectronAPI = {
+  getCameraPermission: () => Promise<CameraPermissionStatus>;
   getSettings: () => Promise<AppSettings>;
+  requestCameraPermission: () => Promise<boolean>;
   saveSettings: (settings: AppSettings) => Promise<AppSettings>;
+  showPostureNotification: (
+    payload: PostureNotificationPayload,
+  ) => Promise<boolean>;
 };
 
 declare global {

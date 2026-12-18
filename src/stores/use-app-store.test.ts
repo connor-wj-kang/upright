@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { getLocale } from '@/paraglide/runtime';
+import { type ElectronAPI } from '@/shared/ipc';
 import { type AppSettings, defaultSettings } from '@/shared/settings';
 
 import {
@@ -10,37 +11,42 @@ import {
   useAppStore,
 } from './use-app-store';
 
+const createElectronApiMock = (
+  overrides: Partial<ElectronAPI> = {},
+): ElectronAPI => ({
+  getCameraPermission: vi.fn(async () => 'granted' as const),
+  getSettings: vi.fn(async () => defaultSettings),
+  requestCameraPermission: vi.fn(async () => true),
+  saveSettings: vi.fn(async (next: AppSettings) => next),
+  showPostureNotification: vi.fn(async () => true),
+  ...overrides,
+});
+
 describe('useAppStore', () => {
   beforeEach(() => {
     window.localStorage.clear();
     syncParaglideLocale('en');
     delete window.electronAPI;
     useAppStore.setState({
-      count: 0,
       settings: defaultSettings,
       settingsLoaded: false,
     });
   });
 
-  it('increments and resets the counter', () => {
-    useAppStore.getState().increment();
-    useAppStore.getState().increment();
-    expect(useAppStore.getState().count).toBe(2);
-
-    useAppStore.getState().resetCount();
-    expect(useAppStore.getState().count).toBe(0);
-  });
-
   it('loads settings from electronAPI when available', async () => {
     const persisted: AppSettings = {
+      ...defaultSettings,
       displayName: 'Alex',
+      gracePeriodSeconds: 12,
       locale: 'zh-CN',
       notificationsEnabled: false,
+      postureSensitivity: 'strict',
+      reminderCooldownSeconds: 120,
       theme: 'dark',
     };
     const getSettings = vi.fn(async () => persisted);
     const saveSettings = vi.fn(async (next: AppSettings) => next);
-    window.electronAPI = { getSettings, saveSettings };
+    window.electronAPI = createElectronApiMock({ getSettings, saveSettings });
 
     const loaded = await useAppStore.getState().loadSettings();
     expect(loaded).toEqual(persisted);
@@ -65,10 +71,7 @@ describe('useAppStore', () => {
 
   it('persists theme updates through electronAPI', async () => {
     const saveSettings = vi.fn(async (next: AppSettings) => next);
-    window.electronAPI = {
-      getSettings: vi.fn(async () => defaultSettings),
-      saveSettings,
-    };
+    window.electronAPI = createElectronApiMock({ saveSettings });
 
     const saved = await useAppStore.getState().setTheme('dark');
     expect(saved.theme).toBe('dark');
@@ -81,10 +84,7 @@ describe('useAppStore', () => {
 
   it('persists locale updates through electronAPI and syncs Paraglide', async () => {
     const saveSettings = vi.fn(async (next: AppSettings) => next);
-    window.electronAPI = {
-      getSettings: vi.fn(async () => defaultSettings),
-      saveSettings,
-    };
+    window.electronAPI = createElectronApiMock({ saveSettings });
 
     const saved = await useAppStore.getState().setLocale('zh-CN');
     expect(saved.locale).toBe('zh-CN');
@@ -102,7 +102,7 @@ describe('useAppStore', () => {
       theme: 'dark' as const,
     }));
     const saveSettings = vi.fn(async (next: AppSettings) => next);
-    window.electronAPI = { getSettings, saveSettings };
+    window.electronAPI = createElectronApiMock({ getSettings, saveSettings });
 
     const [first, second] = await Promise.all([
       useAppStore.getState().loadSettings(),
@@ -129,12 +129,13 @@ describe('useAppStore', () => {
         }),
     );
     const saveSettings = vi.fn(async (next: AppSettings) => next);
-    window.electronAPI = { getSettings, saveSettings };
+    window.electronAPI = createElectronApiMock({ getSettings, saveSettings });
 
     const themePromise = useAppStore.getState().setTheme('dark');
     const localePromise = useAppStore.getState().setLocale('zh-CN');
 
     resolveLoad({
+      ...defaultSettings,
       displayName: 'Connor',
       locale: 'en',
       notificationsEnabled: false,
@@ -144,6 +145,7 @@ describe('useAppStore', () => {
     await Promise.all([themePromise, localePromise]);
 
     const expected: AppSettings = {
+      ...defaultSettings,
       displayName: 'Connor',
       locale: 'zh-CN',
       notificationsEnabled: false,
@@ -163,12 +165,11 @@ describe('useAppStore', () => {
       settingsLoaded: true,
     });
     window.localStorage.setItem(THEME_STORAGE_KEY, 'light');
-    window.electronAPI = {
-      getSettings: vi.fn(async () => defaultSettings),
+    window.electronAPI = createElectronApiMock({
       saveSettings: vi.fn(async () => {
         throw new Error('disk full');
       }),
-    };
+    });
 
     await expect(useAppStore.getState().setTheme('dark')).rejects.toThrow(
       'disk full',
@@ -190,12 +191,12 @@ describe('useAppStore', () => {
     window.localStorage.setItem(THEME_STORAGE_KEY, 'light');
     window.localStorage.setItem(LOCALE_STORAGE_KEY, 'en');
 
-    window.electronAPI = {
+    window.electronAPI = createElectronApiMock({
       getSettings: vi.fn(async () => initial),
       saveSettings: vi.fn(async () => {
         throw new Error('disk full');
       }),
-    };
+    });
 
     const [themeResult, localeResult] = await Promise.allSettled([
       useAppStore.getState().setTheme('dark'),
@@ -224,10 +225,10 @@ describe('useAppStore', () => {
       .fn<(next: AppSettings) => Promise<AppSettings>>()
       .mockRejectedValueOnce(new Error('transient error'))
       .mockImplementationOnce(async (next) => next);
-    window.electronAPI = {
+    window.electronAPI = createElectronApiMock({
       getSettings: vi.fn(async () => initial),
       saveSettings,
-    };
+    });
 
     const [themeResult, localeResult] = await Promise.allSettled([
       useAppStore.getState().setTheme('dark'),
@@ -270,10 +271,7 @@ describe('useAppStore', () => {
       persistedLog.push(next);
       return next;
     });
-    window.electronAPI = {
-      getSettings: vi.fn(async () => defaultSettings),
-      saveSettings,
-    };
+    window.electronAPI = createElectronApiMock({ saveSettings });
 
     const firstSave = useAppStore.getState().saveSettings({
       ...defaultSettings,

@@ -86,6 +86,7 @@ export default defineConfig(
     'coverage/',
     'playwright-report/',
     'project.inlang/cache/',
+    'public/mediapipe/',
     'test-results/',
     'convex/_generated/',
     'src/paraglide/',

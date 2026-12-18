@@ -18,8 +18,13 @@ const visualProofDir = path.join(projectRoot, 'test-results/visual-proof');
 const require = createRequire(path.join(projectRoot, 'package.json'));
 
 const DEFAULT_LAUNCH_WINDOW_SIZE = {
-  height: 600,
-  width: 800,
+  height: 740,
+  width: 1120,
+} as const;
+
+const MINIMUM_LAUNCH_WINDOW_SIZE = {
+  height: 620,
+  width: 900,
 } as const;
 
 const VISUAL_PROOF_VIEWPORT = {
@@ -42,7 +47,10 @@ const LOCAL_ENV_FILE_NAMES = [
 
 type ElectronFixtures = {
   electronApp: ElectronApplication;
-  launchElectron: (userDataDir: string) => Promise<ElectronApplication>;
+  launchElectron: (
+    userDataDir: string,
+    options?: LaunchElectronOptions,
+  ) => Promise<ElectronApplication>;
   page: Page;
   userDataDir: string;
 };
@@ -53,6 +61,11 @@ type LaunchedAppRecord = {
   closed: boolean;
   originalClose: () => Promise<void>;
   tracingActive: boolean;
+};
+
+type LaunchElectronOptions = {
+  extraArgs?: readonly string[];
+  useFakeMedia?: boolean;
 };
 
 const resolveElectronBinary = (): string => {
@@ -119,7 +132,10 @@ const buildSanitizedEnv = async (): Promise<Record<string, string>> => {
   return env;
 };
 
-const getElectronArgs = (userDataDir: string): string[] => {
+const getElectronArgs = (
+  userDataDir: string,
+  options?: LaunchElectronOptions,
+): string[] => {
   const args = [e2eAppDir, `--user-data-dir=${userDataDir}`];
   const isLinuxRoot =
     process.platform === 'linux' &&
@@ -130,15 +146,29 @@ const getElectronArgs = (userDataDir: string): string[] => {
     args.push('--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage');
   }
 
+  if (options?.useFakeMedia) {
+    args.push(
+      '--use-fake-device-for-media-stream',
+      '--use-fake-ui-for-media-stream',
+    );
+  }
+
+  if (options?.extraArgs) {
+    args.push(...options.extraArgs);
+  }
+
   return args;
 };
 
-const launchApp = async (userDataDir: string): Promise<ElectronApplication> => {
+const launchApp = async (
+  userDataDir: string,
+  options?: LaunchElectronOptions,
+): Promise<ElectronApplication> => {
   const executablePath = resolveElectronBinary();
   const env = await buildSanitizedEnv();
 
   return await electron.launch({
-    args: getElectronArgs(userDataDir),
+    args: getElectronArgs(userDataDir, options),
     cwd: projectRoot,
     env,
     executablePath,
@@ -208,8 +238,8 @@ export const test = base.extend<ElectronFixtures>({
     };
 
     try {
-      await use(async (dir) => {
-        const app = await launchApp(dir);
+      await use(async (dir, options) => {
+        const app = await launchApp(dir, options);
         const originalClose = app.close.bind(app);
         const record: LaunchedAppRecord = {
           app,
@@ -405,10 +435,15 @@ const assertNoHorizontalOverflow = async (
   page: Page,
   contextLabel = 'current viewport',
 ): Promise<void> => {
-  const metrics = await page.evaluate(() => ({
-    clientWidth: document.documentElement.clientWidth,
-    scrollWidth: document.documentElement.scrollWidth,
-  }));
+  const metrics = await page.evaluate(() => {
+    const main = document.querySelector('main');
+    return {
+      clientWidth: document.documentElement.clientWidth,
+      mainClientWidth: main ? main.clientWidth : null,
+      mainScrollWidth: main ? main.scrollWidth : null,
+      scrollWidth: document.documentElement.scrollWidth,
+    };
+  });
 
   expect(
     metrics.clientWidth,
@@ -418,6 +453,12 @@ const assertNoHorizontalOverflow = async (
     metrics.scrollWidth,
     `Expected zero horizontal overflow for ${contextLabel} (scrollWidth=${String(metrics.scrollWidth)}, clientWidth=${String(metrics.clientWidth)})`,
   ).toBeLessThanOrEqual(metrics.clientWidth);
+  if (metrics.mainClientWidth !== null && metrics.mainScrollWidth !== null) {
+    expect(
+      metrics.mainScrollWidth,
+      `Expected zero main content horizontal overflow for ${contextLabel} (mainScrollWidth=${String(metrics.mainScrollWidth)}, mainClientWidth=${String(metrics.mainClientWidth)})`,
+    ).toBeLessThanOrEqual(metrics.mainClientWidth);
+  }
 };
 
 export const assertDefaultLaunchWindowLayout = async (
@@ -425,24 +466,32 @@ export const assertDefaultLaunchWindowLayout = async (
   page: Page,
   contextLabel: string,
 ): Promise<void> => {
-  const windowSize = await electronApp.evaluate(({ BrowserWindow }) => {
+  const windowBounds = await electronApp.evaluate(({ BrowserWindow }) => {
     const [mainWindow] = BrowserWindow.getAllWindows();
     if (!mainWindow) {
       throw new Error('Expected an active Electron BrowserWindow');
     }
     const [width, height] = mainWindow.getSize();
-    return { height, width };
+    const [minWidth, minHeight] = mainWindow.getMinimumSize();
+    return {
+      minimumSize: { height: minHeight, width: minWidth },
+      size: { height, width },
+    };
   });
 
   expect(
-    windowSize,
+    windowBounds.size,
     `Expected default Electron launch window size (${String(DEFAULT_LAUNCH_WINDOW_SIZE.width)}x${String(DEFAULT_LAUNCH_WINDOW_SIZE.height)}) for ${contextLabel}`,
   ).toEqual(DEFAULT_LAUNCH_WINDOW_SIZE);
+  expect(
+    windowBounds.minimumSize,
+    `Expected minimum Electron window size (${String(MINIMUM_LAUNCH_WINDOW_SIZE.width)}x${String(MINIMUM_LAUNCH_WINDOW_SIZE.height)}) for ${contextLabel}`,
+  ).toEqual(MINIMUM_LAUNCH_WINDOW_SIZE);
 
   await waitForLayoutStability(page);
   await assertNoHorizontalOverflow(
     page,
-    `${contextLabel} (${String(windowSize.width)}x${String(windowSize.height)})`,
+    `${contextLabel} (${String(windowBounds.size.width)}x${String(windowBounds.size.height)})`,
   );
 };
 

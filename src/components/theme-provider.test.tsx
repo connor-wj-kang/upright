@@ -33,7 +33,6 @@ describe('ThemeProvider', () => {
     document.documentElement.classList.remove('light', 'dark');
     delete window.electronAPI;
     useAppStore.setState({
-      count: 0,
       settings: {
         ...defaultSettings,
         theme: 'light',

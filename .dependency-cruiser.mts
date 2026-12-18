@@ -345,7 +345,11 @@ const config: IConfiguration = {
           '^src/(?:renderer[.]tsx|routeTree[.]gen[.]ts)$',
           '^convex/',
         ],
-        pathNot: ['^src/components/ui/', '^src/lib/utils[.]ts$'],
+        pathNot: [
+          '^src/components/ui/',
+          '^src/hooks/use-mobile[.]ts$',
+          '^src/lib/utils[.]ts$',
+        ],
       },
     },
     {

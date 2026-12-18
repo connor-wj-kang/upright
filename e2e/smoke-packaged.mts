@@ -33,6 +33,27 @@ const LOCAL_ENV_FILE_NAMES = [
   '.env.production.local',
 ];
 
+const PACKAGED_MEDIAPIPE_ASSETS = [
+  {
+    contentType: 'application/wasm',
+    magicBytes: [0x00, 0x61, 0x73, 0x6d],
+    minByteLength: 1_000_000,
+    url: 'upright-asset://mediapipe/wasm/vision_wasm_internal.wasm',
+  },
+  {
+    contentType: 'application/javascript',
+    magicBytes: [],
+    minByteLength: 10_000,
+    url: 'upright-asset://mediapipe/wasm/vision_wasm_internal.js',
+  },
+  {
+    contentType: 'application/octet-stream',
+    magicBytes: [],
+    minByteLength: 1_000_000,
+    url: 'upright-asset://mediapipe/models/pose_landmarker_lite.task',
+  },
+] as const;
+
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
@@ -281,6 +302,62 @@ const stopProcess = async (child: PackagedElectronProcess): Promise<void> => {
   });
 };
 
+const verifyPackagedMediaPipeAssets = async (page: Page): Promise<void> => {
+  const results = await page.evaluate(async (assets) => {
+    const checks: Array<{
+      byteLength: number;
+      contentType: null | string;
+      magicMatches: boolean;
+      status: number;
+      url: string;
+    }> = [];
+
+    for (const asset of assets) {
+      const response = await fetch(asset.url);
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      const magicMatches = asset.magicBytes.every(
+        (expectedByte, index) => bytes[index] === expectedByte,
+      );
+      checks.push({
+        byteLength: bytes.byteLength,
+        contentType: response.headers.get('content-type'),
+        magicMatches,
+        status: response.status,
+        url: asset.url,
+      });
+    }
+
+    return checks;
+  }, PACKAGED_MEDIAPIPE_ASSETS);
+
+  for (const [index, asset] of PACKAGED_MEDIAPIPE_ASSETS.entries()) {
+    const check = results[index];
+    if (!check) {
+      throw new Error(`Missing packaged asset check result for ${asset.url}`);
+    }
+    if (check.status !== 200) {
+      throw new Error(
+        `Expected 200 OK for packaged asset ${asset.url}, received ${String(check.status)}`,
+      );
+    }
+    if (!check.contentType?.includes(asset.contentType)) {
+      throw new Error(
+        `Expected content-type "${asset.contentType}" for ${asset.url}, received "${String(check.contentType)}"`,
+      );
+    }
+    if (check.byteLength < asset.minByteLength) {
+      throw new Error(
+        `Expected packaged asset ${asset.url} to be at least ${String(asset.minByteLength)} bytes, received ${String(check.byteLength)}`,
+      );
+    }
+    if (!check.magicMatches) {
+      throw new Error(
+        `Expected valid file signature for packaged asset ${asset.url}`,
+      );
+    }
+  }
+};
+
 const runSmokeTest = async (): Promise<void> => {
   const { asarPath, executablePath } = await locatePackagedBinary();
 
@@ -304,6 +381,7 @@ const runSmokeTest = async (): Promise<void> => {
     stdio: ['ignore', 'pipe', 'pipe'],
   });
 
+  const externalRequests: string[] = [];
   const runtimeErrors: string[] = [];
 
   try {
@@ -311,6 +389,11 @@ const runSmokeTest = async (): Promise<void> => {
     browser = await chromium.connectOverCDP(wsEndpoint);
 
     const page = await waitForInitialPage(browser);
+    page.on('request', (request) => {
+      if (/^https?:/iu.test(request.url())) {
+        externalRequests.push(request.url());
+      }
+    });
     page.on('pageerror', (error) => {
       runtimeErrors.push(`pageerror: ${error.stack ?? error.message}`);
     });
@@ -323,7 +406,22 @@ const runSmokeTest = async (): Promise<void> => {
     await page.waitForLoadState('domcontentloaded', { timeout: UI_TIMEOUT_MS });
 
     await page
-      .getByText('Welcome, User')
+      .getByRole('heading', { level: 1, name: 'Monitor' })
+      .waitFor({ state: 'visible', timeout: UI_TIMEOUT_MS });
+    await page
+      .getByRole('link', { exact: true, name: 'Session Log' })
+      .waitFor({ state: 'visible', timeout: UI_TIMEOUT_MS });
+    await page
+      .getByRole('link', { exact: true, name: 'Settings' })
+      .waitFor({ state: 'visible', timeout: UI_TIMEOUT_MS });
+    await page
+      .getByText('Camera & calibration')
+      .waitFor({ state: 'visible', timeout: UI_TIMEOUT_MS });
+    await page
+      .getByRole('button', { name: 'Start monitoring' })
+      .waitFor({ state: 'visible', timeout: UI_TIMEOUT_MS });
+    await page
+      .getByText('Live telemetry')
       .waitFor({ state: 'visible', timeout: UI_TIMEOUT_MS });
 
     const title = await page.title();
@@ -334,11 +432,14 @@ const runSmokeTest = async (): Promise<void> => {
     const preloadReady = await page.evaluate(
       () =>
         typeof window.electronAPI?.getSettings === 'function' &&
-        typeof window.electronAPI?.saveSettings === 'function',
+        typeof window.electronAPI?.saveSettings === 'function' &&
+        typeof window.electronAPI?.showPostureNotification === 'function' &&
+        typeof window.electronAPI?.getCameraPermission === 'function' &&
+        typeof window.electronAPI?.requestCameraPermission === 'function',
     );
     if (!preloadReady) {
       throw new Error(
-        'Expected window.electronAPI preload bridge to be exposed in packaged app',
+        'Expected full window.electronAPI preload bridge to be exposed in packaged app',
       );
     }
 
@@ -348,17 +449,45 @@ const runSmokeTest = async (): Promise<void> => {
     if (
       !loadedSettings ||
       loadedSettings.displayName !== 'User' ||
-      loadedSettings.theme !== 'system'
+      loadedSettings.theme !== 'system' ||
+      loadedSettings.postureSensitivity !== 'balanced' ||
+      loadedSettings.gracePeriodSeconds !== 8 ||
+      loadedSettings.reminderCooldownSeconds !== 60 ||
+      loadedSettings.notificationsEnabled !== true
     ) {
       throw new Error(
         `Unexpected default settings from packaged IPC: ${JSON.stringify(loadedSettings)}`,
       );
     }
 
-    await page.getByRole('button', { name: 'Increment' }).click();
+    await page.getByRole('link', { exact: true, name: 'Session Log' }).click();
     await page
-      .getByText('1', { exact: true })
+      .getByText('No session activity yet')
       .waitFor({ state: 'visible', timeout: UI_TIMEOUT_MS });
+
+    await page.getByRole('link', { exact: true, name: 'Settings' }).click();
+    await page
+      .getByRole('heading', { level: 2, name: 'Posture detection' })
+      .waitFor({ state: 'visible', timeout: UI_TIMEOUT_MS });
+
+    await page.getByRole('link', { exact: true, name: 'Monitor' }).click();
+    await page
+      .getByText('Camera & calibration')
+      .waitFor({ state: 'visible', timeout: UI_TIMEOUT_MS });
+
+    await verifyPackagedMediaPipeAssets(page);
+
+    const externalResources = await page.evaluate(() =>
+      performance
+        .getEntriesByType('resource')
+        .map((entry) => entry.name)
+        .filter((name) => /^https?:/iu.test(name)),
+    );
+    if (externalRequests.length > 0 || externalResources.length > 0) {
+      throw new Error(
+        `Unexpected external network requests in packaged app: ${JSON.stringify({ externalRequests, externalResources })}`,
+      );
+    }
 
     if (runtimeErrors.length > 0) {
       throw new Error(

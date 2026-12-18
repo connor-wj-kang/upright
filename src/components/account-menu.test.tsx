@@ -30,7 +30,6 @@ describe('AccountMenu', () => {
     signOutMock.mockReset();
     syncParaglideLocale('en');
     useAppStore.setState({
-      count: 0,
       settings: defaultSettings,
       settingsLoaded: true,
     });

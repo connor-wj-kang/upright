@@ -92,7 +92,6 @@ describe('PasswordSettingsCard', () => {
 
     syncParaglideLocale('en');
     useAppStore.setState({
-      count: 0,
       settings: defaultSettings,
       settingsLoaded: true,
     });

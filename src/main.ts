@@ -1,11 +1,17 @@
-import { app, BrowserWindow, session } from 'electron';
+import { app, BrowserWindow, protocol, session } from 'electron';
 import started from 'electron-squirrel-startup';
 import path from 'node:path';
 
 import {
+  MEDIAPIPE_PRIVILEGED_SCHEME,
+  registerMediaPipeAssetProtocol,
+} from './main/mediapipe-assets';
+import { registerPostureIpc } from './main/posture-ipc';
+import {
   hardenWebContents,
   installContentSecurityPolicy,
   installCrashHandlers,
+  installPermissionHandlers,
 } from './main/security';
 import { registerSettingsIpc } from './main/settings-store';
 import { configureUserDataDir } from './main/user-data';
@@ -18,22 +24,30 @@ const resolveConvexUrl = (): string | undefined => {
   return process.env.VITE_CONVEX_URL?.trim() || buildConvexUrl;
 };
 
+const resolveRendererHtmlPath = (): string =>
+  path.join(__dirname, `../renderer/${MAIN_WINDOW_VITE_NAME}/index.html`);
+
+const resolveMediaPipeAssetsRootDir = (): string =>
+  MAIN_WINDOW_VITE_DEV_SERVER_URL
+    ? path.join(app.getAppPath(), 'public', 'mediapipe')
+    : path.join(__dirname, `../renderer/${MAIN_WINDOW_VITE_NAME}/mediapipe`);
+
 const createWindow = async () => {
   const mainWindow = new BrowserWindow({
-    height: 600,
+    height: 740,
+    minHeight: 620,
+    minWidth: 900,
     webPreferences: {
+      backgroundThrottling: false,
       contextIsolation: true,
       nodeIntegration: false,
       preload: path.join(__dirname, 'preload.cjs'),
       sandbox: true,
     },
-    width: 800,
+    width: 1120,
   });
 
-  const rendererHtmlPath = path.join(
-    __dirname,
-    `../renderer/${MAIN_WINDOW_VITE_NAME}/index.html`,
-  );
+  const rendererHtmlPath = resolveRendererHtmlPath();
 
   hardenWebContents(mainWindow.webContents, {
     devServerUrl: MAIN_WINDOW_VITE_DEV_SERVER_URL,
@@ -55,15 +69,27 @@ if (started) {
   installCrashHandlers({ app });
   // WHY: Override userData before app.whenReady() so Chromium profiles and electron-store stay isolated per worktree.
   configureUserDataDir(app);
+  // WHY: Custom schemes must be registered as privileged before app.whenReady() so fetch() and WASM streaming work.
+  protocol.registerSchemesAsPrivileged([MEDIAPIPE_PRIVILEGED_SCHEME]);
 
   app
     .whenReady()
     .then(async () => {
+      const rendererHtmlPath = resolveRendererHtmlPath();
+
+      registerMediaPipeAssetProtocol(protocol, {
+        assetsRootDir: resolveMediaPipeAssetsRootDir(),
+      });
       installContentSecurityPolicy(session.defaultSession, {
         convexUrl: resolveConvexUrl(),
         devServerUrl: MAIN_WINDOW_VITE_DEV_SERVER_URL,
       });
+      installPermissionHandlers(session.defaultSession, {
+        devServerUrl: MAIN_WINDOW_VITE_DEV_SERVER_URL,
+        rendererHtmlPath,
+      });
       registerSettingsIpc();
+      registerPostureIpc();
       await createWindow();
 
       app.on('activate', () => {
