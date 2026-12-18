@@ -253,6 +253,7 @@ describe('verify helpers', () => {
     );
 
     try {
+      expect(VERIFY_LAST_PASS_REL_PATH).toMatch(/^node_modules\/\.cache\//u);
       expect(readVerifyLastPass(tempRoot)).toBeNull();
 
       writeVerifyLastPass(tempRoot, {

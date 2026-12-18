@@ -52,8 +52,10 @@ type VerifyPlanOptions = {
 const defaultRootDir = path.resolve(import.meta.dirname, '..');
 const isWindows = process.platform === 'win32';
 const VERIFY_LOGS_REL_DIR = '.vite/verify-logs';
-const VERIFY_CACHE_REL_DIR = '.vite/verify-cache';
-export const VERIFY_LAST_PASS_REL_PATH = '.vite/verify-last-pass.json';
+// WHY: Store persistent verify caches and pass stamps outside .vite/ because @electron-forge/plugin-vite wipes .vite/ on start/package.
+const VERIFY_CACHE_REL_DIR = 'node_modules/.cache/upright/verify-cache';
+export const VERIFY_LAST_PASS_REL_PATH =
+  'node_modules/.cache/upright/verify-last-pass.json';
 
 const ansiEscapePattern = new RegExp(
   `${String.fromCharCode(0x1b)}\\[[0-9;]*m`,
