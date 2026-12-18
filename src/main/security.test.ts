@@ -6,6 +6,7 @@ import {
   hardenWebContents,
   installContentSecurityPolicy,
   installCrashHandlers,
+  installPermissionHandlers,
 } from './security';
 
 type HeadersReceivedListener = Parameters<
@@ -19,6 +20,58 @@ type NavigationEvent = 'will-navigate' | 'will-redirect';
 type NavigationListener = Parameters<
   Parameters<typeof hardenWebContents>[0]['on']
 >[1];
+
+type PermissionCheckHandler = NonNullable<
+  Parameters<
+    Parameters<typeof installPermissionHandlers>[0]['setPermissionCheckHandler']
+  >[0]
+>;
+
+type PermissionRequestHandler = NonNullable<
+  Parameters<
+    Parameters<
+      typeof installPermissionHandlers
+    >[0]['setPermissionRequestHandler']
+  >[0]
+>;
+
+const createMockPermissionSession = () => {
+  let checkHandler: PermissionCheckHandler | undefined;
+  let requestHandler: PermissionRequestHandler | undefined;
+
+  const setPermissionCheckHandler = vi.fn(
+    (handler: null | PermissionCheckHandler) => {
+      checkHandler = handler ?? undefined;
+    },
+  );
+
+  const setPermissionRequestHandler = vi.fn(
+    (handler: null | PermissionRequestHandler) => {
+      requestHandler = handler ?? undefined;
+    },
+  );
+
+  return {
+    getCheckHandler: (): PermissionCheckHandler => {
+      if (!checkHandler) {
+        throw new Error('Expected permission check handler to be registered');
+      }
+      return checkHandler;
+    },
+    getRequestHandler: (): PermissionRequestHandler => {
+      if (!requestHandler) {
+        throw new Error('Expected permission request handler to be registered');
+      }
+      return requestHandler;
+    },
+    session: {
+      setPermissionCheckHandler,
+      setPermissionRequestHandler,
+    },
+    setPermissionCheckHandler,
+    setPermissionRequestHandler,
+  };
+};
 
 const createMockSession = () => {
   let listener: HeadersReceivedListener | undefined;
@@ -94,11 +147,12 @@ describe('buildContentSecurityPolicy', () => {
     expect(policy).toBe(
       [
         "default-src 'self'",
-        "script-src 'self'",
+        "script-src 'self' 'wasm-unsafe-eval' upright-asset:",
         "style-src 'self' 'unsafe-inline'",
         "img-src 'self' data: blob:",
+        "media-src 'self' blob: mediastream:",
         "font-src 'self' data:",
-        "connect-src 'self'",
+        "connect-src 'self' upright-asset:",
         "object-src 'none'",
         "base-uri 'self'",
         "frame-ancestors 'none'",
@@ -111,15 +165,17 @@ describe('buildContentSecurityPolicy', () => {
       convexUrl: 'https://steady-otter-42.convex.cloud/extra/path?foo=bar',
     });
     expect(cloudPolicy).toContain(
-      "connect-src 'self' https://steady-otter-42.convex.cloud wss://steady-otter-42.convex.cloud;",
+      "connect-src 'self' upright-asset: https://steady-otter-42.convex.cloud wss://steady-otter-42.convex.cloud;",
     );
-    expect(cloudPolicy).toContain("script-src 'self';");
+    expect(cloudPolicy).toContain(
+      "script-src 'self' 'wasm-unsafe-eval' upright-asset:;",
+    );
 
     const localPolicy = buildContentSecurityPolicy({
       convexUrl: '  http://127.0.0.1:3210  ',
     });
     expect(localPolicy).toContain(
-      "connect-src 'self' http://127.0.0.1:3210 ws://127.0.0.1:3210;",
+      "connect-src 'self' upright-asset: http://127.0.0.1:3210 ws://127.0.0.1:3210;",
     );
   });
 
@@ -131,7 +187,7 @@ describe('buildContentSecurityPolicy', () => {
 
     expect(policy).toContain("default-src 'self' http://localhost:5173;");
     expect(policy).toContain(
-      "script-src 'self' http://localhost:5173 'unsafe-inline';",
+      "script-src 'self' 'wasm-unsafe-eval' upright-asset: http://localhost:5173 'unsafe-inline';",
     );
     expect(policy).toContain(
       "style-src 'self' http://localhost:5173 'unsafe-inline';",
@@ -139,9 +195,12 @@ describe('buildContentSecurityPolicy', () => {
     expect(policy).toContain(
       "img-src 'self' http://localhost:5173 data: blob:;",
     );
+    expect(policy).toContain(
+      "media-src 'self' http://localhost:5173 blob: mediastream:;",
+    );
     expect(policy).toContain("font-src 'self' http://localhost:5173 data:;");
     expect(policy).toContain(
-      "connect-src 'self' http://localhost:5173 ws: wss: http://127.0.0.1:3210 ws://127.0.0.1:3210;",
+      "connect-src 'self' upright-asset: http://localhost:5173 ws: wss: http://127.0.0.1:3210 ws://127.0.0.1:3210;",
     );
     expect(policy).toContain("object-src 'none';");
     expect(policy).toContain("base-uri 'self';");
@@ -290,6 +349,167 @@ describe('installContentSecurityPolicy', () => {
       malformedCallback,
     );
     expect(malformedCallback).toHaveBeenCalledWith({});
+  });
+});
+
+describe('installPermissionHandlers', () => {
+  it('allows only main-frame media permissions for the configured devServerUrl origin', () => {
+    const mock = createMockPermissionSession();
+    installPermissionHandlers(mock.session, {
+      devServerUrl: 'http://localhost:5173/index.html',
+    });
+
+    const checkHandler = mock.getCheckHandler();
+    const requestHandler = mock.getRequestHandler();
+    const webContents = { getURL: () => 'http://localhost:5173/#/monitor' };
+
+    expect(
+      checkHandler(webContents, 'media', 'http://localhost:5173', {
+        isMainFrame: true,
+        requestingUrl: 'http://localhost:5173/#/monitor',
+      }),
+    ).toBe(true);
+    expect(
+      checkHandler(webContents, 'media', '', {
+        securityOrigin: 'http://localhost:5173',
+      }),
+    ).toBe(true);
+    expect(
+      checkHandler(webContents, 'media', 'http://localhost:5174', {}),
+    ).toBe(false);
+    expect(checkHandler(webContents, 'media', 'https://evil.example', {})).toBe(
+      false,
+    );
+    expect(checkHandler(webContents, 'media', 'file://', {})).toBe(false);
+    expect(
+      checkHandler(webContents, 'geolocation', 'http://localhost:5173', {}),
+    ).toBe(false);
+    expect(
+      checkHandler(webContents, 'media', 'http://localhost:5173', {
+        isMainFrame: false,
+      }),
+    ).toBe(false);
+
+    const allowCallback = vi.fn();
+    requestHandler(webContents, 'media', allowCallback, {
+      isMainFrame: true,
+      requestingUrl: 'http://localhost:5173/#/monitor',
+    });
+    expect(allowCallback).toHaveBeenCalledWith(true);
+
+    const denyOriginCallback = vi.fn();
+    requestHandler(webContents, 'media', denyOriginCallback, {
+      isMainFrame: true,
+      requestingUrl: 'https://evil.example/cam',
+    });
+    expect(denyOriginCallback).toHaveBeenCalledWith(false);
+
+    const denyPermissionCallback = vi.fn();
+    requestHandler(webContents, 'notifications', denyPermissionCallback, {
+      isMainFrame: true,
+      requestingUrl: 'http://localhost:5173/#/monitor',
+    });
+    expect(denyPermissionCallback).toHaveBeenCalledWith(false);
+
+    const denySubframeCallback = vi.fn();
+    requestHandler(webContents, 'media', denySubframeCallback, {
+      isMainFrame: false,
+      requestingUrl: 'http://localhost:5173/#/monitor',
+    });
+    expect(denySubframeCallback).toHaveBeenCalledWith(false);
+  });
+
+  it('fails closed in dev mode when devServerUrl is invalid', () => {
+    const mock = createMockPermissionSession();
+    installPermissionHandlers(mock.session, {
+      devServerUrl: 'javascript:alert(1)',
+    });
+
+    const checkHandler = mock.getCheckHandler();
+    expect(
+      checkHandler(
+        { getURL: () => 'http://localhost:5173' },
+        'media',
+        'http://localhost:5173',
+        {},
+      ),
+    ).toBe(false);
+  });
+
+  it('allows only local app file: media permissions in packaged mode', () => {
+    const mock = createMockPermissionSession();
+    installPermissionHandlers(mock.session, {
+      platform: 'linux',
+      rendererHtmlPath: '/app/renderer/main_window/index.html',
+    });
+
+    const checkHandler = mock.getCheckHandler();
+    const requestHandler = mock.getRequestHandler();
+    const appWebContents = {
+      getURL: () => 'file:///app/renderer/main_window/index.html#/monitor',
+    };
+    const otherFileWebContents = {
+      getURL: () => 'file:///etc/passwd',
+    };
+
+    expect(
+      checkHandler(appWebContents, 'media', 'file://', {
+        isMainFrame: true,
+        requestingUrl: 'file:///app/renderer/main_window/index.html',
+      }),
+    ).toBe(true);
+    expect(checkHandler(appWebContents, 'media', 'file://', {})).toBe(true);
+    expect(checkHandler(appWebContents, 'media', '', {})).toBe(true);
+    expect(checkHandler(null, 'media', 'file://', {})).toBe(true);
+    expect(checkHandler(null, 'media', '', {})).toBe(false);
+    expect(checkHandler(otherFileWebContents, 'media', 'file://', {})).toBe(
+      false,
+    );
+    expect(
+      checkHandler(appWebContents, 'media', 'https://evil.example', {}),
+    ).toBe(false);
+    expect(
+      checkHandler(appWebContents, 'media', 'file://', {
+        requestingUrl: 'file:///etc/passwd',
+      }),
+    ).toBe(false);
+
+    const allowCallback = vi.fn();
+    requestHandler(appWebContents, 'media', allowCallback, {
+      isMainFrame: true,
+      requestingUrl: 'file:///app/renderer/main_window/index.html#/settings',
+    });
+    expect(allowCallback).toHaveBeenCalledWith(true);
+
+    const denyFileCallback = vi.fn();
+    requestHandler(otherFileWebContents, 'media', denyFileCallback, {
+      isMainFrame: true,
+      requestingUrl: 'file:///etc/passwd',
+    });
+    expect(denyFileCallback).toHaveBeenCalledWith(false);
+  });
+
+  it('allows local file: URLs and blocks remote or malformed URLs when rendererHtmlPath is omitted', () => {
+    const mock = createMockPermissionSession();
+    installPermissionHandlers(mock.session);
+
+    const checkHandler = mock.getCheckHandler();
+    expect(
+      checkHandler(null, 'media', '', {
+        requestingUrl: 'file:///app/index.html',
+      }),
+    ).toBe(true);
+    expect(
+      checkHandler(null, 'media', '', {
+        requestingUrl: 'file://attacker/share/index.html',
+      }),
+    ).toBe(false);
+    expect(
+      checkHandler(null, 'media', '', {
+        requestingUrl: 'not-a-valid-url',
+      }),
+    ).toBe(false);
+    expect(checkHandler(null, 'media', 'https://evil.example', {})).toBe(false);
   });
 });
 

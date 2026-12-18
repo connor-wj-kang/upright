@@ -9,7 +9,7 @@ export default defineConfig({
     '@inlang/plugin-m-function-matcher',
     '@inlang/plugin-message-format',
   ],
-  ignoreFiles: ['.agents/**'],
+  ignoreFiles: ['.agents/**', 'public/mediapipe/**'],
   ignoreIssues: {
     'src/components/ui/**': ['exports', 'types'],
   },

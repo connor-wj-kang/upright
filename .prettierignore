@@ -7,6 +7,7 @@ out/
 coverage/
 playwright-report/
 project.inlang/cache/
+public/mediapipe/
 test-results/
 convex/_generated/
 CHANGELOG.md

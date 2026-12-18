@@ -9,9 +9,12 @@ import {
 } from '../shared/settings';
 
 const readSettings = (settingsStore: Store<AppSettings>): AppSettings => {
+  const persistedEntries = Object.entries(
+    settingsStore.store as Record<string, unknown>,
+  ).filter(([, value]) => value !== undefined);
   const parsed = settingsSchema.safeParse({
     ...defaultSettings,
-    ...settingsStore.store,
+    ...Object.fromEntries(persistedEntries),
   });
   return parsed.success ? parsed.data : defaultSettings;
 };

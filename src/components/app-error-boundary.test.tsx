@@ -22,7 +22,6 @@ describe('AppErrorBoundary', () => {
   beforeEach(() => {
     syncParaglideLocale('en');
     useAppStore.setState({
-      count: 0,
       settings: defaultSettings,
       settingsLoaded: true,
     });

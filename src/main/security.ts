@@ -1,6 +1,8 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { MEDIAPIPE_ASSET_SCHEME } from '../shared/ipc';
+
 const AUTH_SCHEME_PATTERN = /\b(Bearer|Basic)\s+[^\s&;,"'}]+/giu;
 const SECRET_KV_PATTERN =
   /(['"]?)\b(authorization|api[_-]?key|passwd|password|secret|token)\1\s*([:=])\s*(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|(?:\b(?:Bearer|Basic)\s+)?["']?[^\s&;,"'}]+)/giu;
@@ -94,6 +96,51 @@ type InstallCrashHandlersOptions = {
   app: CrashHandlerApp;
   logError?: (entry: string) => void;
   processObj?: CrashHandlerProcess;
+};
+
+type PermissionCheckDetails = {
+  isMainFrame?: boolean;
+  requestingUrl?: string;
+  securityOrigin?: string;
+};
+
+type PermissionHandlerOptions = {
+  devServerUrl?: string;
+  platform?: NodeJS.Platform;
+  rendererHtmlPath?: string;
+};
+
+type PermissionRequestDetails = {
+  isMainFrame?: boolean;
+  requestingUrl?: string;
+  securityOrigin?: string;
+};
+
+type PermissionSession = {
+  setPermissionCheckHandler: (
+    handler:
+      | ((
+          webContents: null | PermissionWebContents,
+          permission: string,
+          requestingOrigin: string,
+          details: PermissionCheckDetails,
+        ) => boolean)
+      | null,
+  ) => void;
+  setPermissionRequestHandler: (
+    handler:
+      | ((
+          webContents: PermissionWebContents,
+          permission: string,
+          callback: (permissionGranted: boolean) => void,
+          details: PermissionRequestDetails,
+        ) => void)
+      | null,
+  ) => void;
+};
+
+type PermissionWebContents = {
+  getURL: () => string;
 };
 
 type RenderProcessGoneDetails = {
@@ -205,6 +252,62 @@ const isAllowedNavigationUrl = (
   }
 };
 
+const isLocalFileUrl = (rawUrl: string): boolean => {
+  try {
+    const parsed = new URL(rawUrl);
+    return parsed.protocol === 'file:' && parsed.hostname === '';
+  } catch {
+    return false;
+  }
+};
+
+const isAllowedMediaOrigin = (
+  candidateUrl: string | undefined,
+  requestingOrigin: string | undefined,
+  webContentsUrl: string | undefined,
+  options: PermissionHandlerOptions,
+): boolean => {
+  const hasDevServer = Boolean(options.devServerUrl?.trim());
+  if (hasDevServer) {
+    const devOrigin = parseHttpOrigin(options.devServerUrl);
+    if (devOrigin === null) {
+      return false;
+    }
+    const target = candidateUrl?.trim() || requestingOrigin?.trim();
+    return Boolean(target && parseHttpOrigin(target) === devOrigin);
+  }
+
+  const hasRendererPath = Boolean(options.rendererHtmlPath?.trim());
+  const matchesAllowedFile = (targetUrl: string): boolean =>
+    hasRendererPath
+      ? isAllowedNavigationUrl(targetUrl, options)
+      : isLocalFileUrl(targetUrl);
+
+  const trimmedCandidate = candidateUrl?.trim();
+  if (trimmedCandidate) {
+    return matchesAllowedFile(trimmedCandidate);
+  }
+
+  const trimmedOrigin = requestingOrigin?.trim();
+  if (trimmedOrigin) {
+    if (trimmedOrigin !== 'file://' && !isLocalFileUrl(trimmedOrigin)) {
+      return false;
+    }
+    const trimmedWebContentsUrl = webContentsUrl?.trim();
+    if (hasRendererPath && trimmedWebContentsUrl) {
+      return isAllowedNavigationUrl(trimmedWebContentsUrl, options);
+    }
+    return true;
+  }
+
+  const trimmedWebContentsUrl = webContentsUrl?.trim();
+  if (trimmedWebContentsUrl) {
+    return matchesAllowedFile(trimmedWebContentsUrl);
+  }
+
+  return false;
+};
+
 const shouldApplyCsp = (
   requestUrl: string,
   devOrigin: null | string,
@@ -271,6 +374,8 @@ export const buildContentSecurityPolicy = (
   ]);
   const scriptSrc = uniqueValues([
     "'self'",
+    "'wasm-unsafe-eval'",
+    `${MEDIAPIPE_ASSET_SCHEME}:`,
     ...(devOrigin ? [devOrigin, "'unsafe-inline'"] : []),
   ]);
   const styleSrc = uniqueValues([
@@ -284,6 +389,12 @@ export const buildContentSecurityPolicy = (
     'data:',
     'blob:',
   ]);
+  const mediaSrc = uniqueValues([
+    "'self'",
+    ...(devOrigin ? [devOrigin] : []),
+    'blob:',
+    'mediastream:',
+  ]);
   const fontSrc = uniqueValues([
     "'self'",
     ...(devOrigin ? [devOrigin] : []),
@@ -291,6 +402,7 @@ export const buildContentSecurityPolicy = (
   ]);
   const connectSrc = uniqueValues([
     "'self'",
+    `${MEDIAPIPE_ASSET_SCHEME}:`,
     ...(devOrigin ? [devOrigin, 'ws:', 'wss:'] : []),
     ...convexOrigins,
   ]);
@@ -300,12 +412,48 @@ export const buildContentSecurityPolicy = (
     `script-src ${scriptSrc.join(' ')}`,
     `style-src ${styleSrc.join(' ')}`,
     `img-src ${imgSrc.join(' ')}`,
+    `media-src ${mediaSrc.join(' ')}`,
     `font-src ${fontSrc.join(' ')}`,
     `connect-src ${connectSrc.join(' ')}`,
     "object-src 'none'",
     "base-uri 'self'",
     "frame-ancestors 'none'",
   ].join('; ');
+};
+
+export const installPermissionHandlers = (
+  targetSession: PermissionSession,
+  options: PermissionHandlerOptions = {},
+): void => {
+  targetSession.setPermissionCheckHandler(
+    (webContents, permission, requestingOrigin, details) => {
+      if (permission !== 'media' || details.isMainFrame === false) {
+        return false;
+      }
+      return isAllowedMediaOrigin(
+        details.requestingUrl,
+        requestingOrigin || details.securityOrigin,
+        webContents?.getURL(),
+        options,
+      );
+    },
+  );
+
+  targetSession.setPermissionRequestHandler(
+    (webContents, permission, callback, details) => {
+      if (permission !== 'media' || details.isMainFrame === false) {
+        callback(false);
+        return;
+      }
+      const allowed = isAllowedMediaOrigin(
+        details.requestingUrl,
+        details.securityOrigin,
+        webContents.getURL(),
+        options,
+      );
+      callback(allowed);
+    },
+  );
 };
 
 export const installContentSecurityPolicy = (

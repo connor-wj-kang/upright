@@ -22,7 +22,7 @@ const LanguageToggle = () => {
         <LanguagesIcon />
         <span className="sr-only">{t(m.language_toggle_label)}</span>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
+      <DropdownMenuContent align="start" side="top">
         <DropdownMenuRadioGroup
           onValueChange={(value) => {
             const parsed = localeSchema.safeParse(value);

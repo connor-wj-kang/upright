@@ -20,10 +20,7 @@ export const LOCALE_STORAGE_KEY = localStorageKey;
 export const THEME_STORAGE_KEY = 'upright-theme';
 
 type AppState = {
-  count: number;
-  increment: () => void;
   loadSettings: () => Promise<AppSettings>;
-  resetCount: () => void;
   saveSettings: (nextSettings: AppSettings) => Promise<AppSettings>;
   setLocale: (locale: AppLocale) => Promise<AppSettings>;
   setTheme: (theme: Theme) => Promise<AppSettings>;
@@ -195,8 +192,6 @@ export const useAppStore = create<AppState>()((set, get) => {
   };
 
   return {
-    count: 0,
-    increment: () => set((state) => ({ count: state.count + 1 })),
     loadSettings: async () => {
       if (get().settingsLoaded) {
         return get().settings;
@@ -219,7 +214,6 @@ export const useAppStore = create<AppState>()((set, get) => {
       set({ settings: loaded, settingsLoaded: true });
       return loaded;
     },
-    resetCount: () => set({ count: 0 }),
     saveSettings: (nextSettings) => {
       beginWrite();
 

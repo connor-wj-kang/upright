@@ -101,9 +101,12 @@ describe('registerSettingsIpc', () => {
     expect(getSettings({})).toEqual(defaultSettings);
   });
 
-  it('syncs nativeTheme from persisted settings and merges partial store data', () => {
+  it('syncs nativeTheme from persisted legacy settings and merges missing posture fields with defaults', () => {
     electronMocks.storeState.initialData = {
       displayName: 'Ada',
+      gracePeriodSeconds: undefined,
+      locale: 'zh-CN',
+      notificationsEnabled: false,
       theme: 'dark',
     };
 
@@ -114,6 +117,8 @@ describe('registerSettingsIpc', () => {
     expect(getSettings({})).toEqual({
       ...defaultSettings,
       displayName: 'Ada',
+      locale: 'zh-CN',
+      notificationsEnabled: false,
       theme: 'dark',
     });
   });
@@ -127,17 +132,25 @@ describe('registerSettingsIpc', () => {
     const saved = saveSettings(
       {},
       {
+        cameraDeviceId: 'webcam-1',
         displayName: '  Connor  ',
+        gracePeriodSeconds: 15,
         locale: 'zh-CN',
         notificationsEnabled: false,
+        postureSensitivity: 'strict',
+        reminderCooldownSeconds: 120,
         theme: 'dark',
       },
     );
 
     const expected: AppSettings = {
+      cameraDeviceId: 'webcam-1',
       displayName: 'Connor',
+      gracePeriodSeconds: 15,
       locale: 'zh-CN',
       notificationsEnabled: false,
+      postureSensitivity: 'strict',
+      reminderCooldownSeconds: 120,
       theme: 'dark',
     };
 
@@ -171,8 +184,11 @@ describe('registerSettingsIpc', () => {
         ...defaultSettings,
         displayName: 'a'.repeat(DISPLAY_NAME_MAX_LENGTH + 1),
       },
+      { ...defaultSettings, gracePeriodSeconds: 0 },
       { ...defaultSettings, locale: 'fr' },
       { ...defaultSettings, notificationsEnabled: 'yes' },
+      { ...defaultSettings, postureSensitivity: 'aggressive' },
+      { ...defaultSettings, reminderCooldownSeconds: 601 },
       { ...defaultSettings, theme: 'high-contrast' },
     ];
 

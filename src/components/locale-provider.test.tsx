@@ -21,7 +21,7 @@ const LocaleHarness = () => {
       <span data-testid="current-locale">{locale}</span>
       <span data-testid="nav-label">{t(m.nav_settings)}</span>
       <span data-testid="greeting">
-        {t(m.home_welcome, { displayName: 'Ada' })}
+        {t(m.account_signed_in_as, { username: 'Ada' })}
       </span>
       <Button onClick={() => void setLocale('zh-CN')} type="button">
         Switch to zh-CN
@@ -40,7 +40,6 @@ describe('LocaleProvider', () => {
     document.documentElement.lang = 'en';
     delete window.electronAPI;
     useAppStore.setState({
-      count: 0,
       settings: defaultSettings,
       settingsLoaded: false,
     });
@@ -57,14 +56,16 @@ describe('LocaleProvider', () => {
 
     expect(screen.getByTestId('current-locale')).toHaveTextContent('en');
     expect(screen.getByTestId('nav-label')).toHaveTextContent('Settings');
-    expect(screen.getByTestId('greeting')).toHaveTextContent('Welcome, Ada');
+    expect(screen.getByTestId('greeting')).toHaveTextContent(
+      'Signed in as @Ada',
+    );
     expect(document.documentElement.lang).toBe('en');
 
     await user.click(screen.getByRole('button', { name: 'Switch to zh-CN' }));
 
     expect(screen.getByTestId('current-locale')).toHaveTextContent('zh-CN');
     expect(screen.getByTestId('nav-label')).toHaveTextContent('设置');
-    expect(screen.getByTestId('greeting')).toHaveTextContent('欢迎，Ada');
+    expect(screen.getByTestId('greeting')).toHaveTextContent('当前登录：@Ada');
     expect(document.documentElement.lang).toBe('zh-CN');
     expect(window.localStorage.getItem(LOCALE_STORAGE_KEY)).toBe('zh-CN');
 
@@ -72,7 +73,9 @@ describe('LocaleProvider', () => {
 
     expect(screen.getByTestId('current-locale')).toHaveTextContent('en');
     expect(screen.getByTestId('nav-label')).toHaveTextContent('Settings');
-    expect(screen.getByTestId('greeting')).toHaveTextContent('Welcome, Ada');
+    expect(screen.getByTestId('greeting')).toHaveTextContent(
+      'Signed in as @Ada',
+    );
     expect(document.documentElement.lang).toBe('en');
   });
 });
