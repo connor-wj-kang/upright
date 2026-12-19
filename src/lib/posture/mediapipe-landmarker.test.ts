@@ -234,24 +234,24 @@ describe('createMediaPipeLandmarker', () => {
     expect(landmarker.getActiveDelegate()).toBeNull();
   });
 
-  it('skips GPU init when only WebGL 1 is available and fails fast when WebGL is unavailable', async () => {
+  it('skips GPU init when WebGL is cpu-only and fails fast when WebGL is unavailable', async () => {
     const cpuInstance = createMockInstance();
     const createPoseLandmarker = vi
       .fn<MediaPipeVisionLoader['createPoseLandmarker']>()
       .mockResolvedValueOnce(cpuInstance);
     const forVisionTasks = vi.fn(async () => ({ wasm: true }));
 
-    const webgl1Landmarker = createMediaPipeLandmarker({
+    const cpuOnlyLandmarker = createMediaPipeLandmarker({
       baseUrl: '/mediapipe',
-      detectWebGLSupport: () => 'webgl1',
+      detectWebGLSupport: () => 'cpu-only',
       loader: {
         createPoseLandmarker,
         forVisionTasks,
       },
     });
 
-    expect(await webgl1Landmarker.initialize()).toBe('CPU');
-    expect(webgl1Landmarker.getActiveDelegate()).toBe('CPU');
+    expect(await cpuOnlyLandmarker.initialize()).toBe('CPU');
+    expect(cpuOnlyLandmarker.getActiveDelegate()).toBe('CPU');
     expect(createPoseLandmarker).toHaveBeenCalledTimes(1);
     expect(createPoseLandmarker.mock.calls[0]?.[1]?.baseOptions?.delegate).toBe(
       'CPU',
@@ -275,32 +275,113 @@ describe('createMediaPipeLandmarker', () => {
     expect(noWebGLCreatePoseLandmarker).not.toHaveBeenCalled();
   });
 
-  it('probes OffscreenCanvas WebGL contexts by default when no custom loader is provided', async () => {
+  it('probes OffscreenCanvas WebGL contexts and treats software WebGL renderers as cpu-only', async () => {
     const previousOffscreenCanvas = globalThis.OffscreenCanvas;
-    const getContext = vi
-      .fn()
-      .mockReturnValueOnce(null)
-      .mockImplementationOnce(() => {
-        throw new Error('WebGL disabled');
-      });
 
-    class MockOffscreenCanvas {
-      getContext = getContext;
-    }
-
-    globalThis.OffscreenCanvas =
-      MockOffscreenCanvas as unknown as typeof OffscreenCanvas;
+    const createMockWebGLContext = (
+      renderer: string,
+      loseContext = vi.fn(),
+    ) => ({
+      getExtension: vi.fn((name: string) => {
+        if (name === 'WEBGL_debug_renderer_info') {
+          return { UNMASKED_RENDERER_WEBGL: 0x9246 };
+        }
+        if (name === 'WEBGL_lose_context') {
+          return { loseContext };
+        }
+        return null;
+      }),
+      getParameter: vi.fn((pname: number) =>
+        pname === 0x9246 ? renderer : 'WebKit WebGL',
+      ),
+      RENDERER: 0x1f01,
+    });
 
     try {
-      const landmarker = createMediaPipeLandmarker({
+      const swiftShaderLoseContext = vi.fn();
+      const swiftShaderGetContext = vi.fn(() =>
+        createMockWebGLContext(
+          'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero)), SwiftShader driver)',
+          swiftShaderLoseContext,
+        ),
+      );
+      globalThis.OffscreenCanvas = class {
+        getContext = swiftShaderGetContext;
+      } as unknown as typeof OffscreenCanvas;
+
+      const cpuInstance = createMockInstance();
+      const createPoseLandmarker = vi
+        .fn<MediaPipeVisionLoader['createPoseLandmarker']>()
+        .mockResolvedValueOnce(cpuInstance);
+      const swiftShaderLandmarker = createMediaPipeLandmarker({
         baseUrl: '/mediapipe',
+        loader: {
+          createPoseLandmarker,
+          forVisionTasks: vi.fn(async () => ({ wasm: true })),
+        },
       });
 
-      await expect(landmarker.initialize()).rejects.toMatchObject({
+      expect(await swiftShaderLandmarker.initialize()).toBe('CPU');
+      expect(createPoseLandmarker).toHaveBeenCalledTimes(1);
+      expect(
+        createPoseLandmarker.mock.calls[0]?.[1]?.baseOptions?.delegate,
+      ).toBe('CPU');
+      expect(swiftShaderLoseContext).toHaveBeenCalledTimes(1);
+
+      const hardwareLoseContext = vi.fn();
+      const hardwareGetContext = vi.fn(() =>
+        createMockWebGLContext('ANGLE (Apple, Apple M2)', hardwareLoseContext),
+      );
+      globalThis.OffscreenCanvas = class {
+        getContext = hardwareGetContext;
+      } as unknown as typeof OffscreenCanvas;
+
+      const gpuInstance = createMockInstance();
+      const hardwareCreate = vi
+        .fn<MediaPipeVisionLoader['createPoseLandmarker']>()
+        .mockResolvedValueOnce(gpuInstance);
+      const hardwareLandmarker = createMediaPipeLandmarker({
+        baseUrl: '/mediapipe',
+        loader: {
+          createPoseLandmarker: hardwareCreate,
+          forVisionTasks: vi.fn(async () => ({ wasm: true })),
+        },
+      });
+
+      expect(await hardwareLandmarker.initialize()).toBe('GPU');
+      expect(hardwareCreate).toHaveBeenCalledTimes(1);
+      expect(hardwareCreate.mock.calls[0]?.[1]?.baseOptions?.delegate).toBe(
+        'GPU',
+      );
+      expect(hardwareLoseContext).toHaveBeenCalledTimes(1);
+
+      const noWebGLGetContext = vi
+        .fn()
+        .mockReturnValueOnce(null)
+        .mockReturnValueOnce(null)
+        .mockImplementationOnce(() => {
+          throw new Error('WebGL disabled');
+        });
+      globalThis.OffscreenCanvas = class {
+        getContext = noWebGLGetContext;
+      } as unknown as typeof OffscreenCanvas;
+
+      const noWebGLLandmarker = createMediaPipeLandmarker({
+        baseUrl: '/mediapipe',
+        loader: {
+          createPoseLandmarker: vi.fn(),
+          forVisionTasks: vi.fn(),
+        },
+      });
+
+      await expect(noWebGLLandmarker.initialize()).rejects.toMatchObject({
         code: POSTURE_ERROR_CODES.landmarkerInitFailed,
       });
-      expect(getContext).toHaveBeenCalledWith('webgl2');
-      expect(getContext).toHaveBeenCalledWith('webgl');
+      expect(noWebGLGetContext).toHaveBeenNthCalledWith(1, 'webgl2', {
+        failIfMajorPerformanceCaveat: true,
+      });
+      expect(noWebGLGetContext).toHaveBeenNthCalledWith(2, 'webgl2', undefined);
+      expect(noWebGLGetContext).toHaveBeenNthCalledWith(3, 'webgl', undefined);
     } finally {
       globalThis.OffscreenCanvas = previousOffscreenCanvas;
     }

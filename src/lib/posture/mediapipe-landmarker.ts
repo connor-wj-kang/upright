@@ -53,13 +53,25 @@ export type PoseLandmarkerInstance = {
 export type PostureDelegate = 'CPU' | 'GPU';
 
 type WebGLContextLike = {
-  getExtension?: (name: string) => null | { loseContext?: () => void };
+  getExtension?: (name: string) => unknown;
+  getParameter?: (pname: number) => unknown;
+  RENDERER?: number;
 };
 
-type WebGLSupportLevel = 'none' | 'webgl1' | 'webgl2';
+type WebGLDebugRendererInfo = {
+  UNMASKED_RENDERER_WEBGL?: number;
+};
+
+type WebGLLoseContextExtension = {
+  loseContext?: () => void;
+};
+
+type WebGLSupportLevel = 'cpu-only' | 'gpu' | 'none';
 
 const DEFAULT_CONFIDENCE = 0.5;
 const MEDIAPIPE_TELEMETRY_ORIGIN = 'https://odml.pa.googleapis.com';
+const SOFTWARE_WEBGL_RENDERER_PATTERN =
+  /swiftshader|llvmpipe|softpipe|lavapipe|software|basic render driver/iu;
 
 const createProbeCanvas = (): HTMLCanvasElement | null | OffscreenCanvas => {
   if (typeof OffscreenCanvas === 'function') {
@@ -74,37 +86,97 @@ const createProbeCanvas = (): HTMLCanvasElement | null | OffscreenCanvas => {
   return null;
 };
 
-const tryCreateWebGLContext = (
-  canvas: HTMLCanvasElement | OffscreenCanvas,
-  contextId: 'webgl2' | 'webgl',
-): boolean => {
+const isSoftwareWebGLContext = (context: WebGLContextLike): boolean => {
   try {
-    const context = canvas.getContext(contextId) as null | WebGLContextLike;
-    if (context === null) {
-      return false;
+    const debugInfo = context.getExtension?.('WEBGL_debug_renderer_info') as
+      null | undefined | WebGLDebugRendererInfo;
+    const unmaskedRendererParam = debugInfo?.UNMASKED_RENDERER_WEBGL;
+    if (typeof unmaskedRendererParam === 'number') {
+      const unmaskedRenderer = context.getParameter?.(unmaskedRendererParam);
+      if (
+        typeof unmaskedRenderer === 'string' &&
+        SOFTWARE_WEBGL_RENDERER_PATTERN.test(unmaskedRenderer)
+      ) {
+        return true;
+      }
     }
-    context.getExtension?.('WEBGL_lose_context')?.loseContext?.();
-    return true;
+    if (typeof context.RENDERER === 'number') {
+      const renderer = context.getParameter?.(context.RENDERER);
+      if (
+        typeof renderer === 'string' &&
+        SOFTWARE_WEBGL_RENDERER_PATTERN.test(renderer)
+      ) {
+        return true;
+      }
+    }
   } catch {
     return false;
   }
+  return false;
 };
 
-/* WHY: @mediapipe/tasks-vision PoseLandmarker requires WebGL2 for the GPU
- * delegate and still requires at least WebGL1 to upload video frames on CPU.
- * Probing first avoids noisy kGpuService errors on WebGL1-only systems and
- * fails fast before opening the camera when WebGL is completely unavailable. */
+const releaseWebGLContext = (context: WebGLContextLike): void => {
+  try {
+    const loseContextExt = context.getExtension?.('WEBGL_lose_context') as
+      null | undefined | WebGLLoseContextExtension;
+    loseContextExt?.loseContext?.();
+  } catch {
+    // WHY: Ignore context release errors on synthetic or restricted WebGL contexts.
+  }
+};
+
+const probeWebGLContext = (
+  canvas: HTMLCanvasElement | OffscreenCanvas,
+  contextId: 'webgl2' | 'webgl',
+  contextAttributes?: WebGLContextAttributes,
+): { available: false } | { available: true; isSoftware: boolean } => {
+  try {
+    const context = canvas.getContext(
+      contextId,
+      contextAttributes,
+    ) as null | WebGLContextLike;
+    if (context === null) {
+      return { available: false };
+    }
+    const isSoftware = isSoftwareWebGLContext(context);
+    releaseWebGLContext(context);
+    return { available: true, isSoftware };
+  } catch {
+    return { available: false };
+  }
+};
+
+/* WHY: @mediapipe/tasks-vision PoseLandmarker needs hardware-accelerated WebGL2
+ * for fast GPU inference (software WebGL like SwiftShader blocks the main
+ * thread far longer than XNNPACK CPU), and still requires WebGL for frame
+ * texture uploads on the CPU delegate. */
 const defaultDetectWebGLSupport = (): WebGLSupportLevel => {
-  const webgl2Canvas = createProbeCanvas();
-  if (webgl2Canvas === null) {
-    return 'webgl2';
+  const hardwareCanvas = createProbeCanvas();
+  if (hardwareCanvas === null) {
+    return 'gpu';
   }
-  if (tryCreateWebGLContext(webgl2Canvas, 'webgl2')) {
-    return 'webgl2';
+  const hardwareWebGL2 = probeWebGLContext(hardwareCanvas, 'webgl2', {
+    failIfMajorPerformanceCaveat: true,
+  });
+  if (hardwareWebGL2.available && !hardwareWebGL2.isSoftware) {
+    return 'gpu';
   }
-  const webgl1Canvas = createProbeCanvas();
-  if (webgl1Canvas !== null && tryCreateWebGLContext(webgl1Canvas, 'webgl')) {
-    return 'webgl1';
+  if (hardwareWebGL2.available) {
+    return 'cpu-only';
+  }
+  const fallbackWebGL2Canvas = createProbeCanvas();
+  if (
+    fallbackWebGL2Canvas !== null &&
+    probeWebGLContext(fallbackWebGL2Canvas, 'webgl2').available
+  ) {
+    return 'cpu-only';
+  }
+  const fallbackWebGL1Canvas = createProbeCanvas();
+  if (
+    fallbackWebGL1Canvas !== null &&
+    probeWebGLContext(fallbackWebGL1Canvas, 'webgl').available
+  ) {
+    return 'cpu-only';
   }
   return 'none';
 };
@@ -190,8 +262,7 @@ export const createMediaPipeLandmarker = (
   options?: MediaPipeLandmarkerOptions,
 ): MediaPipeLandmarker => {
   const detectWebGLSupport =
-    options?.detectWebGLSupport ??
-    (options?.loader ? () => 'webgl2' : defaultDetectWebGLSupport);
+    options?.detectWebGLSupport ?? defaultDetectWebGLSupport;
   const loader = options?.loader ?? defaultVisionLoader;
   const minPoseDetectionConfidence =
     options?.minPoseDetectionConfidence ?? DEFAULT_CONFIDENCE;
@@ -285,8 +356,8 @@ export const createMediaPipeLandmarker = (
     }
     wasmFileset = fileset;
 
-    let gpuError: unknown = 'WebGL 2 unavailable';
-    if (webglSupport === 'webgl2') {
+    let gpuError: unknown = 'Hardware WebGL 2 unavailable';
+    if (webglSupport === 'gpu') {
       try {
         const gpuInstance = await loader.createPoseLandmarker(
           fileset,
