@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   type CameraDeviceOption,
@@ -9,6 +9,15 @@ import {
   type PostureSnapshot,
 } from '@/lib/posture';
 import { createEmptyHysteresisFlags } from '@/lib/posture/metrics';
+import {
+  defaultPostureHistory,
+  defaultTrayState,
+  formatLocalDateKey,
+  getHourStartMs,
+  HOUR_MS,
+  type PostureHistoryData,
+  type TrayAction,
+} from '@/shared/history';
 import { type ElectronAPI } from '@/shared/ipc';
 import { type AppSettings, defaultSettings } from '@/shared/settings';
 
@@ -25,6 +34,8 @@ const createBaseSnapshot = (
   calibrationProgress: 0,
   deviations: null,
   errorMessage: null,
+  estimatedCervicalLeanDeg: null,
+  estimatedScreenDistanceCm: null,
   graceElapsedMs: 0,
   gracePeriodMs: 8000,
   graceRemainingMs: 0,
@@ -136,11 +147,23 @@ const createMockEngine = () => {
 const createElectronApiMock = (
   overrides: Partial<ElectronAPI> = {},
 ): ElectronAPI => ({
+  clearHistory: vi.fn(async () => defaultPostureHistory),
+  dispatchTrayAction: vi.fn(async () => true),
   getCameraPermission: vi.fn(async () => 'granted' as const),
+  getHistory: vi.fn(async () => defaultPostureHistory),
   getSettings: vi.fn(async () => defaultSettings),
+  getTrayState: vi.fn(async () => defaultTrayState),
+  logBreak: vi.fn(async () => defaultPostureHistory),
+  onMainAction: vi.fn(() => () => undefined),
+  onMainNavigate: vi.fn(() => () => undefined),
+  onTrayStateChange: vi.fn(() => () => undefined),
+  openMainRoute: vi.fn(async () => true),
+  recordHistorySample: vi.fn(async () => defaultPostureHistory),
   requestCameraPermission: vi.fn(async () => true),
   saveSettings: vi.fn(async (next: AppSettings) => next),
+  setEdgeGlow: vi.fn(async () => true),
   showPostureNotification: vi.fn(async () => true),
+  updateTrayState: vi.fn(async () => true),
   ...overrides,
 });
 
@@ -151,6 +174,10 @@ describe('usePostureStore', () => {
       settings: defaultSettings,
       settingsLoaded: true,
     });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it('requests camera permission when not-determined, starts monitoring, and refreshes cameras', async () => {
@@ -300,15 +327,87 @@ describe('usePostureStore', () => {
     expect(store.getState().sessionStats.postureScorePercent).toBeNull();
   });
 
-  it('dispatches native posture notifications respecting notificationsEnabled and custom formatter', async () => {
+  it('routes bad-posture, recovery, and preview reminders across glow, chime, both, and notification modes', () => {
+    vi.useFakeTimers();
     const { emitEvent, engine } = createMockEngine();
-    const store = createPostureStore({ createEngine: () => engine });
+    const playChime = vi.fn(() => true);
+    const store = createPostureStore({
+      createEngine: () => engine,
+      playChime,
+    });
+    const setEdgeGlow = vi.fn(async () => true);
     const showPostureNotification = vi.fn(async () => true);
-    window.electronAPI = createElectronApiMock({ showPostureNotification });
+    window.electronAPI = createElectronApiMock({
+      setEdgeGlow,
+      showPostureNotification,
+    });
 
     emitEvent({
       isReminder: false,
       timestampMs: 5000,
+      type: 'bad-posture',
+      violations: ['slouch'],
+    });
+    expect(setEdgeGlow).toHaveBeenCalledWith(true);
+    expect(store.getState().reminderGlowActive).toBe(true);
+    expect(playChime).not.toHaveBeenCalled();
+    expect(showPostureNotification).not.toHaveBeenCalled();
+
+    emitEvent({
+      durationMs: 4000,
+      timestampMs: 9000,
+      type: 'posture-recovered',
+    });
+    expect(setEdgeGlow).toHaveBeenLastCalledWith(false);
+    expect(store.getState().reminderGlowActive).toBe(false);
+
+    useAppStore.setState({
+      settings: {
+        ...defaultSettings,
+        reminderDelivery: 'chime',
+      },
+    });
+    emitEvent({
+      isReminder: false,
+      timestampMs: 12_000,
+      type: 'bad-posture',
+      violations: ['slouch'],
+    });
+    expect(playChime).toHaveBeenCalledTimes(1);
+    expect(setEdgeGlow).toHaveBeenCalledTimes(2);
+
+    useAppStore.setState({
+      settings: {
+        ...defaultSettings,
+        reminderDelivery: 'both',
+      },
+    });
+    emitEvent({
+      isReminder: false,
+      timestampMs: 16_000,
+      type: 'bad-posture',
+      violations: ['forward-head'],
+    });
+    expect(setEdgeGlow).toHaveBeenLastCalledWith(true);
+    expect(playChime).toHaveBeenCalledTimes(2);
+
+    emitEvent({
+      from: 'bad',
+      timestampMs: 20_000,
+      to: 'idle',
+      type: 'state-change',
+    });
+    expect(setEdgeGlow).toHaveBeenLastCalledWith(false);
+
+    useAppStore.setState({
+      settings: {
+        ...defaultSettings,
+        reminderDelivery: 'notification',
+      },
+    });
+    emitEvent({
+      isReminder: false,
+      timestampMs: 25_000,
       type: 'bad-posture',
       violations: ['slouch', 'forward-head'],
     });
@@ -321,7 +420,6 @@ describe('usePostureStore', () => {
       body: `Custom: ${reasons.join('+')}`,
       title: isReminder ? 'Custom Reminder' : 'Custom Alert',
     }));
-
     emitEvent({
       isReminder: true,
       timestampMs: 65_000,
@@ -337,6 +435,7 @@ describe('usePostureStore', () => {
       settings: {
         ...defaultSettings,
         notificationsEnabled: false,
+        reminderDelivery: 'notification',
       },
     });
     emitEvent({
@@ -346,9 +445,183 @@ describe('usePostureStore', () => {
       violations: ['slouch'],
     });
     expect(showPostureNotification).toHaveBeenCalledTimes(2);
+
+    store.getState().previewReminder('both');
+    expect(setEdgeGlow).toHaveBeenLastCalledWith(true);
+    expect(playChime).toHaveBeenCalledTimes(3);
+    expect(store.getState().reminderGlowActive).toBe(true);
+
+    vi.advanceTimersByTime(1800);
+    expect(setEdgeGlow).toHaveBeenLastCalledWith(false);
+    expect(store.getState().reminderGlowActive).toBe(false);
   });
 
-  it('handles camera selection, preview/overlay toggles, settings sync, and stopMonitoring', async () => {
+  it('pauses monitoring with auto-resume timer and cancels timer on manual resume or stop', async () => {
+    vi.useFakeTimers();
+    let fakeNowMs = 1_760_000_000_000;
+    const { engine } = createMockEngine();
+    const updateTrayState = vi.fn(async () => true);
+    window.electronAPI = createElectronApiMock({ updateTrayState });
+
+    const store = createPostureStore({
+      createEngine: () => engine,
+      now: () => fakeNowMs,
+    });
+
+    await store.getState().startMonitoring();
+    expect(engine.start).toHaveBeenCalledTimes(1);
+
+    await store.getState().pauseForMinutes(30);
+    expect(engine.stop).toHaveBeenCalledTimes(1);
+    expect(store.getState().pausedUntilMs).toBe(fakeNowMs + 30 * 60_000);
+    expect(updateTrayState).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        pausedUntilMs: fakeNowMs + 30 * 60_000,
+        state: 'stopped',
+      }),
+    );
+
+    fakeNowMs += 30 * 60_000;
+    await vi.advanceTimersByTimeAsync(30 * 60_000);
+    expect(store.getState().pausedUntilMs).toBeNull();
+    expect(engine.start).toHaveBeenCalledTimes(2);
+
+    await store.getState().pauseForMinutes(15);
+    expect(store.getState().pausedUntilMs).toBe(fakeNowMs + 15 * 60_000);
+
+    await store.getState().stopMonitoring();
+    expect(store.getState().pausedUntilMs).toBeNull();
+    await vi.advanceTimersByTimeAsync(15 * 60_000);
+    expect(engine.start).toHaveBeenCalledTimes(2);
+
+    await store.getState().pauseForMinutes(10);
+    await store.getState().resumeFromPause();
+    expect(store.getState().pausedUntilMs).toBeNull();
+    expect(engine.start).toHaveBeenCalledTimes(3);
+  });
+
+  it('flushes throttled hourly aggregates, manages history actions, and pushes concise tray updates', async () => {
+    let fakeNowMs = new Date(2026, 11, 19, 10, 15, 0).getTime();
+    const hour1StartMs = getHourStartMs(fakeNowMs);
+    const todayKey = formatLocalDateKey(fakeNowMs);
+
+    const { emitSnapshot, engine } = createMockEngine();
+    const recordedHistory: PostureHistoryData = {
+      breaks: [{ completedCount: 1, dateKey: todayKey, goalCount: 7 }],
+      buckets: [
+        {
+          avgDistanceCm: 60,
+          avgLeanDeg: 13,
+          badMs: 0,
+          hourStartMs: hour1StartMs,
+          idleMs: 0,
+          sampleCount: 1,
+          uprightMs: 16_000,
+          warningMs: 0,
+        },
+      ],
+    };
+
+    const getHistory = vi.fn(async () => recordedHistory);
+    const recordHistorySample = vi.fn(async () => recordedHistory);
+    const logBreak = vi.fn(async () => recordedHistory);
+    const clearHistory = vi.fn(async () => defaultPostureHistory);
+    const updateTrayState = vi.fn(async () => true);
+
+    window.electronAPI = createElectronApiMock({
+      clearHistory,
+      getHistory,
+      logBreak,
+      recordHistorySample,
+      updateTrayState,
+    });
+
+    const store = createPostureStore({
+      createEngine: () => engine,
+      now: () => fakeNowMs,
+    });
+
+    await store.getState().loadHistory();
+    expect(store.getState().history).toEqual(recordedHistory);
+
+    await store.getState().startMonitoring();
+    emitSnapshot(
+      createBaseSnapshot({
+        estimatedCervicalLeanDeg: 12,
+        estimatedScreenDistanceCm: 60,
+        state: 'good',
+        updatedAtMs: 10_000,
+      }),
+    );
+
+    emitSnapshot(
+      createBaseSnapshot({
+        estimatedCervicalLeanDeg: 12,
+        estimatedScreenDistanceCm: 60,
+        state: 'good',
+        updatedAtMs: 16_000,
+      }),
+    );
+    expect(recordHistorySample).not.toHaveBeenCalled();
+
+    emitSnapshot(
+      createBaseSnapshot({
+        estimatedCervicalLeanDeg: 14,
+        estimatedScreenDistanceCm: 58,
+        state: 'good',
+        updatedAtMs: 26_000,
+      }),
+    );
+    expect(recordHistorySample).toHaveBeenCalledTimes(1);
+    expect(recordHistorySample).toHaveBeenCalledWith({
+      badMs: 0,
+      distanceCm: 59,
+      hourStartMs: hour1StartMs,
+      idleMs: 0,
+      leanDeg: 13,
+      uprightMs: 16_000,
+      warningMs: 0,
+    });
+
+    fakeNowMs += HOUR_MS;
+    emitSnapshot(
+      createBaseSnapshot({
+        estimatedCervicalLeanDeg: 22,
+        estimatedScreenDistanceCm: 48,
+        state: 'warning',
+        updatedAtMs: 30_000,
+      }),
+    );
+    expect(recordHistorySample).toHaveBeenCalledTimes(2);
+    expect(recordHistorySample).toHaveBeenLastCalledWith({
+      badMs: 0,
+      distanceCm: 48,
+      hourStartMs: hour1StartMs + HOUR_MS,
+      idleMs: 0,
+      leanDeg: 22,
+      uprightMs: 0,
+      warningMs: 4000,
+    });
+
+    await store.getState().logBreak();
+    expect(logBreak).toHaveBeenCalledWith({
+      action: 'increment',
+      dateKey: todayKey,
+      goalCount: 7,
+    });
+
+    await store.getState().clearHistory();
+    expect(clearHistory).toHaveBeenCalledTimes(1);
+    expect(store.getState().history).toEqual(defaultPostureHistory);
+    expect(updateTrayState).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        goalPercent: 0,
+        uprightDurationMs: 0,
+      }),
+    );
+  });
+
+  it('defaults previewVisible to false and handles local logBreak fallback, camera selection, settings sync, and stopMonitoring', async () => {
     const { engine } = createMockEngine();
     const store = createPostureStore({
       createEngine: () => engine,
@@ -357,12 +630,20 @@ describe('usePostureStore', () => {
       }),
     });
 
-    expect(store.getState().previewVisible).toBe(true);
-    expect(store.getState().overlayVisible).toBe(true);
-    store.getState().setPreviewVisible(false);
-    store.getState().setOverlayVisible(false);
     expect(store.getState().previewVisible).toBe(false);
+    expect(store.getState().overlayVisible).toBe(true);
+    store.getState().setPreviewVisible(true);
+    store.getState().setOverlayVisible(false);
+    expect(store.getState().previewVisible).toBe(true);
     expect(store.getState().overlayVisible).toBe(false);
+
+    const localBreak = await store.getState().logBreak({
+      dateKey: '2026-12-19',
+      goalCount: 6,
+    });
+    expect(localBreak.breaks).toEqual([
+      { completedCount: 1, dateKey: '2026-12-19', goalCount: 6 },
+    ]);
 
     expect(await store.getState().refreshCameras()).toEqual([]);
 
@@ -397,5 +678,63 @@ describe('usePostureStore', () => {
     expect(store.getState().cameraStream).toBeNull();
     expect(store.getState().activeDelegate).toBeNull();
     expect(store.getState().snapshot.state).toBe('stopped');
+  });
+
+  it('binds onMainAction and handles toggle, pause-30, resume, and preview-reminder tray actions', async () => {
+    vi.useFakeTimers();
+    const { engine } = createMockEngine();
+    const playChime = vi.fn(() => true);
+    const setEdgeGlow = vi.fn(async () => true);
+    const actionListeners = new Set<(action: TrayAction) => void>();
+    const onMainAction = vi.fn((listener: (action: TrayAction) => void) => {
+      actionListeners.add(listener);
+      return () => {
+        actionListeners.delete(listener);
+      };
+    });
+    const updateTrayState = vi.fn(async () => true);
+
+    window.electronAPI = createElectronApiMock({
+      onMainAction,
+      setEdgeGlow,
+      updateTrayState,
+    });
+
+    const store = createPostureStore({
+      createEngine: () => engine,
+      playChime,
+    });
+
+    const unsubscribe = store.getState().bindTrayActions();
+    expect(onMainAction).toHaveBeenCalledTimes(1);
+    expect(updateTrayState).toHaveBeenCalledTimes(1);
+
+    const dispatch = async (action: TrayAction) => {
+      for (const listener of [...actionListeners]) {
+        listener(action);
+      }
+      await Promise.resolve();
+      await Promise.resolve();
+    };
+
+    await dispatch('toggle-monitoring');
+    expect(engine.start).toHaveBeenCalledTimes(1);
+
+    await dispatch('pause-30');
+    expect(engine.stop).toHaveBeenCalledTimes(1);
+    expect(store.getState().pausedUntilMs).not.toBeNull();
+
+    await dispatch('resume');
+    expect(store.getState().pausedUntilMs).toBeNull();
+    expect(engine.start).toHaveBeenCalledTimes(2);
+
+    await dispatch('preview-reminder');
+    expect(setEdgeGlow).toHaveBeenCalledWith(true);
+
+    await dispatch('toggle-monitoring');
+    expect(engine.stop).toHaveBeenCalledTimes(2);
+
+    unsubscribe();
+    expect(actionListeners.size).toBe(0);
   });
 });

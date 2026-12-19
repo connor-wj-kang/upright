@@ -406,23 +406,36 @@ const runSmokeTest = async (): Promise<void> => {
     await page.waitForLoadState('domcontentloaded', { timeout: UI_TIMEOUT_MS });
 
     await page
-      .getByRole('heading', { level: 1, name: 'Monitor' })
+      .getByRole('heading', { level: 1, name: 'Overview' })
       .waitFor({ state: 'visible', timeout: UI_TIMEOUT_MS });
     await page
-      .getByRole('link', { exact: true, name: 'Session Log' })
+      .getByRole('link', { exact: true, name: 'Overview' })
       .waitFor({ state: 'visible', timeout: UI_TIMEOUT_MS });
     await page
-      .getByRole('link', { exact: true, name: 'Settings' })
+      .getByRole('link', { exact: true, name: 'Calibration' })
       .waitFor({ state: 'visible', timeout: UI_TIMEOUT_MS });
     await page
-      .getByText('Camera & calibration')
+      .getByRole('link', { exact: true, name: 'Reminders' })
+      .waitFor({ state: 'visible', timeout: UI_TIMEOUT_MS });
+    await page
+      .getByRole('link', { exact: true, name: 'Privacy' })
+      .waitFor({ state: 'visible', timeout: UI_TIMEOUT_MS });
+    await page
+      .getByText('Live Alignment')
+      .waitFor({ state: 'visible', timeout: UI_TIMEOUT_MS });
+    await page
+      .getByText('Posture & Cervical Activity')
       .waitFor({ state: 'visible', timeout: UI_TIMEOUT_MS });
     await page
       .getByRole('button', { name: 'Start monitoring' })
       .waitFor({ state: 'visible', timeout: UI_TIMEOUT_MS });
-    await page
-      .getByText('Live telemetry')
-      .waitFor({ state: 'visible', timeout: UI_TIMEOUT_MS });
+
+    const videoCount = await page.locator('video').count();
+    if (videoCount !== 0) {
+      throw new Error(
+        `Expected zero <video> elements on Overview by default, received ${String(videoCount)}`,
+      );
+    }
 
     const title = await page.title();
     if (title !== 'Upright') {
@@ -435,7 +448,12 @@ const runSmokeTest = async (): Promise<void> => {
         typeof window.electronAPI?.saveSettings === 'function' &&
         typeof window.electronAPI?.showPostureNotification === 'function' &&
         typeof window.electronAPI?.getCameraPermission === 'function' &&
-        typeof window.electronAPI?.requestCameraPermission === 'function',
+        typeof window.electronAPI?.requestCameraPermission === 'function' &&
+        typeof window.electronAPI?.getHistory === 'function' &&
+        typeof window.electronAPI?.logBreak === 'function' &&
+        typeof window.electronAPI?.getTrayState === 'function' &&
+        typeof window.electronAPI?.updateTrayState === 'function' &&
+        typeof window.electronAPI?.setEdgeGlow === 'function',
     );
     if (!preloadReady) {
       throw new Error(
@@ -453,6 +471,7 @@ const runSmokeTest = async (): Promise<void> => {
       loadedSettings.postureSensitivity !== 'balanced' ||
       loadedSettings.gracePeriodSeconds !== 8 ||
       loadedSettings.reminderCooldownSeconds !== 60 ||
+      loadedSettings.reminderDelivery !== 'glow' ||
       loadedSettings.notificationsEnabled !== true
     ) {
       throw new Error(
@@ -460,19 +479,36 @@ const runSmokeTest = async (): Promise<void> => {
       );
     }
 
-    await page.getByRole('link', { exact: true, name: 'Session Log' }).click();
+    await page.getByRole('link', { exact: true, name: 'Calibration' }).click();
     await page
-      .getByText('No session activity yet')
+      .getByRole('heading', { level: 1, name: 'Calibration' })
+      .waitFor({ state: 'visible', timeout: UI_TIMEOUT_MS });
+    await page
+      .getByText('Baseline & Sensitivity')
       .waitFor({ state: 'visible', timeout: UI_TIMEOUT_MS });
 
-    await page.getByRole('link', { exact: true, name: 'Settings' }).click();
+    await page.getByRole('link', { exact: true, name: 'Reminders' }).click();
     await page
-      .getByRole('heading', { level: 2, name: 'Posture detection' })
+      .getByRole('heading', { level: 1, name: 'Reminders' })
+      .waitFor({ state: 'visible', timeout: UI_TIMEOUT_MS });
+    await page
+      .getByText('Ambient Edge Glow')
       .waitFor({ state: 'visible', timeout: UI_TIMEOUT_MS });
 
-    await page.getByRole('link', { exact: true, name: 'Monitor' }).click();
+    await page.getByRole('link', { exact: true, name: 'Privacy' }).click();
     await page
-      .getByText('Camera & calibration')
+      .getByRole('heading', { level: 1, name: 'Privacy' })
+      .waitFor({ state: 'visible', timeout: UI_TIMEOUT_MS });
+    await page
+      .getByText('100% On-Device Processing')
+      .waitFor({ state: 'visible', timeout: UI_TIMEOUT_MS });
+
+    await page.getByRole('link', { exact: true, name: 'Overview' }).click();
+    await page
+      .getByRole('heading', { level: 1, name: 'Overview' })
+      .waitFor({ state: 'visible', timeout: UI_TIMEOUT_MS });
+    await page
+      .getByText('Live Alignment')
       .waitFor({ state: 'visible', timeout: UI_TIMEOUT_MS });
 
     await verifyPackagedMediaPipeAssets(page);

@@ -10,53 +10,91 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
-import { Route as ActivityRouteImport } from './routes/activity'
-import { Route as SettingsRouteImport } from './routes/settings'
+import { Route as CalibrationRouteImport } from './routes/calibration'
+import { Route as EdgeGlowRouteImport } from './routes/edge-glow'
+import { Route as PrivacyRouteImport } from './routes/privacy'
+import { Route as RemindersRouteImport } from './routes/reminders'
+import { Route as TrayRouteImport } from './routes/tray'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ActivityRoute = ActivityRouteImport.update({
-  id: '/activity',
-  path: '/activity',
+const CalibrationRoute = CalibrationRouteImport.update({
+  id: '/calibration',
+  path: '/calibration',
   getParentRoute: () => rootRouteImport,
 } as any)
-const SettingsRoute = SettingsRouteImport.update({
-  id: '/settings',
-  path: '/settings',
+const EdgeGlowRoute = EdgeGlowRouteImport.update({
+  id: '/edge-glow',
+  path: '/edge-glow',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PrivacyRoute = PrivacyRouteImport.update({
+  id: '/privacy',
+  path: '/privacy',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RemindersRoute = RemindersRouteImport.update({
+  id: '/reminders',
+  path: '/reminders',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TrayRoute = TrayRouteImport.update({
+  id: '/tray',
+  path: '/tray',
   getParentRoute: () => rootRouteImport,
 } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
-  '/activity': typeof ActivityRoute
-  '/settings': typeof SettingsRoute
+  '/calibration': typeof CalibrationRoute
+  '/edge-glow': typeof EdgeGlowRoute
+  '/privacy': typeof PrivacyRoute
+  '/reminders': typeof RemindersRoute
+  '/tray': typeof TrayRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
-  '/activity': typeof ActivityRoute
-  '/settings': typeof SettingsRoute
+  '/calibration': typeof CalibrationRoute
+  '/edge-glow': typeof EdgeGlowRoute
+  '/privacy': typeof PrivacyRoute
+  '/reminders': typeof RemindersRoute
+  '/tray': typeof TrayRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
-  '/activity': typeof ActivityRoute
-  '/settings': typeof SettingsRoute
+  '/calibration': typeof CalibrationRoute
+  '/edge-glow': typeof EdgeGlowRoute
+  '/privacy': typeof PrivacyRoute
+  '/reminders': typeof RemindersRoute
+  '/tray': typeof TrayRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/activity' | '/settings'
+  fullPaths:
+    '/' | '/calibration' | '/edge-glow' | '/privacy' | '/reminders' | '/tray'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/activity' | '/settings'
-  id: '__root__' | '/' | '/activity' | '/settings'
+  to: '/' | '/calibration' | '/edge-glow' | '/privacy' | '/reminders' | '/tray'
+  id:
+    | '__root__'
+    | '/'
+    | '/calibration'
+    | '/edge-glow'
+    | '/privacy'
+    | '/reminders'
+    | '/tray'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
-  ActivityRoute: typeof ActivityRoute
-  SettingsRoute: typeof SettingsRoute
+  CalibrationRoute: typeof CalibrationRoute
+  EdgeGlowRoute: typeof EdgeGlowRoute
+  PrivacyRoute: typeof PrivacyRoute
+  RemindersRoute: typeof RemindersRoute
+  TrayRoute: typeof TrayRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -68,18 +106,39 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/activity': {
-      id: '/activity'
-      path: '/activity'
-      fullPath: '/activity'
-      preLoaderRoute: typeof ActivityRouteImport
+    '/calibration': {
+      id: '/calibration'
+      path: '/calibration'
+      fullPath: '/calibration'
+      preLoaderRoute: typeof CalibrationRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/settings': {
-      id: '/settings'
-      path: '/settings'
-      fullPath: '/settings'
-      preLoaderRoute: typeof SettingsRouteImport
+    '/edge-glow': {
+      id: '/edge-glow'
+      path: '/edge-glow'
+      fullPath: '/edge-glow'
+      preLoaderRoute: typeof EdgeGlowRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/privacy': {
+      id: '/privacy'
+      path: '/privacy'
+      fullPath: '/privacy'
+      preLoaderRoute: typeof PrivacyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/reminders': {
+      id: '/reminders'
+      path: '/reminders'
+      fullPath: '/reminders'
+      preLoaderRoute: typeof RemindersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/tray': {
+      id: '/tray'
+      path: '/tray'
+      fullPath: '/tray'
+      preLoaderRoute: typeof TrayRouteImport
       parentRoute: typeof rootRouteImport
     }
   }
@@ -87,8 +146,11 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
-  ActivityRoute: ActivityRoute,
-  SettingsRoute: SettingsRoute,
+  CalibrationRoute: CalibrationRoute,
+  EdgeGlowRoute: EdgeGlowRoute,
+  PrivacyRoute: PrivacyRoute,
+  RemindersRoute: RemindersRoute,
+  TrayRoute: TrayRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

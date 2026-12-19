@@ -1,3 +1,7 @@
+import type { PostureState } from '../../shared/history';
+
+export type { PostureState };
+
 export const POSE_LANDMARK_INDEX = {
   LEFT_EAR: 7,
   LEFT_SHOULDER: 11,
@@ -142,6 +146,8 @@ export type PostureSnapshot = {
   calibrationProgress: number;
   deviations: null | PostureDeviations;
   errorMessage: null | string;
+  estimatedCervicalLeanDeg?: null | number;
+  estimatedScreenDistanceCm?: null | number;
   graceElapsedMs: number;
   gracePeriodMs: number;
   graceRemainingMs: number;
@@ -152,17 +158,6 @@ export type PostureSnapshot = {
   state: PostureState;
   updatedAtMs: number;
 };
-
-export type PostureState =
-  | 'bad'
-  | 'calibrating'
-  | 'error'
-  | 'good'
-  | 'idle'
-  | 'initializing'
-  | 'stopped'
-  | 'uncalibrated'
-  | 'warning';
 
 export type PostureStateMachineConfig = {
   calibrationDurationMs: number;

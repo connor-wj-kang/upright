@@ -561,4 +561,35 @@ describe('createPostureStateMachine', () => {
     const stopped = machine.setState('stopped', 13_000);
     expect(stopped.snapshot.state).toBe('stopped');
   });
+
+  it('exposes derived cervical lean and screen distance estimates when calibrated and clears them when idle or stopped', () => {
+    const machine = createPostureStateMachine({
+      emaAlpha: 1,
+      idleDebounceMs: 1000,
+    });
+
+    expect(machine.getSnapshot().estimatedCervicalLeanDeg).toBeNull();
+    expect(machine.getSnapshot().estimatedScreenDistanceCm).toBeNull();
+
+    const calibrated = calibrateMachine(machine, 1000);
+    expect(calibrated.snapshot.estimatedCervicalLeanDeg).toBe(12);
+    expect(calibrated.snapshot.estimatedScreenDistanceCm).toBe(60);
+
+    const leaningCloser = machine.processFrame(
+      buildPose({ noseY: 0.44, shoulderHalfWidth: 0.25 }),
+      5000,
+    );
+    expect(leaningCloser.snapshot.estimatedCervicalLeanDeg).toBeGreaterThan(12);
+    expect(leaningCloser.snapshot.estimatedScreenDistanceCm).toBe(48);
+
+    machine.processFrame(null, 6000);
+    const idled = machine.processFrame(null, 7000);
+    expect(idled.snapshot.state).toBe('idle');
+    expect(idled.snapshot.estimatedCervicalLeanDeg).toBeNull();
+    expect(idled.snapshot.estimatedScreenDistanceCm).toBeNull();
+
+    const stopped = machine.stop(8000);
+    expect(stopped.snapshot.estimatedCervicalLeanDeg).toBeNull();
+    expect(stopped.snapshot.estimatedScreenDistanceCm).toBeNull();
+  });
 });

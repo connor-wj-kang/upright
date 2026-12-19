@@ -2,6 +2,20 @@ import { z } from 'zod';
 
 import type { AppSettings } from './settings';
 
+import {
+  type LogBreakInput,
+  type PostureHistoryData,
+  type PostureHistorySampleInput,
+  type TrayAction,
+  trayActionSchema,
+  type TrayNavigatePayload,
+  trayNavigatePayloadSchema,
+  type TrayStatePayload,
+  trayStatePayloadSchema,
+} from './history';
+
+export { trayActionSchema, trayNavigatePayloadSchema, trayStatePayloadSchema };
+
 export const MEDIAPIPE_ASSET_SCHEME = 'upright-asset';
 export const MEDIAPIPE_ASSET_HOST = 'mediapipe';
 
@@ -38,9 +52,11 @@ export type CameraPermissionStatus = z.infer<
   typeof cameraPermissionStatusSchema
 >;
 
-export const SETTINGS_IPC_CHANNELS = {
-  get: 'settings:get',
-  save: 'settings:save',
+export const HISTORY_IPC_CHANNELS = {
+  clear: 'history:clear',
+  get: 'history:get',
+  logBreak: 'history:log-break',
+  recordSample: 'history:record-sample',
 } as const;
 
 export const POSTURE_IPC_CHANNELS = {
@@ -49,14 +65,51 @@ export const POSTURE_IPC_CHANNELS = {
   requestCameraPermission: 'posture:camera-permission-request',
 } as const;
 
+export const REMINDER_IPC_CHANNELS = {
+  setEdgeGlow: 'reminder:set-edge-glow',
+} as const;
+
+export const SETTINGS_IPC_CHANNELS = {
+  get: 'settings:get',
+  save: 'settings:save',
+} as const;
+
+export const TRAY_IPC_CHANNELS = {
+  dispatchAction: 'tray:dispatch-action',
+  getState: 'tray:get-state',
+  onMainAction: 'tray:main-action',
+  onMainNavigate: 'tray:main-navigate',
+  onStateChange: 'tray:state-changed',
+  openMainRoute: 'tray:open-main-route',
+  updateState: 'tray:update-state',
+} as const;
+
 export type ElectronAPI = {
+  clearHistory: () => Promise<PostureHistoryData>;
+  dispatchTrayAction: (action: TrayAction) => Promise<boolean>;
   getCameraPermission: () => Promise<CameraPermissionStatus>;
+  getHistory: () => Promise<PostureHistoryData>;
   getSettings: () => Promise<AppSettings>;
+  getTrayState: () => Promise<TrayStatePayload>;
+  logBreak: (input?: LogBreakInput) => Promise<PostureHistoryData>;
+  onMainAction: (listener: (action: TrayAction) => void) => () => void;
+  onMainNavigate: (
+    listener: (payload: TrayNavigatePayload) => void,
+  ) => () => void;
+  onTrayStateChange: (
+    listener: (state: TrayStatePayload) => void,
+  ) => () => void;
+  openMainRoute: (payload: TrayNavigatePayload) => Promise<boolean>;
+  recordHistorySample: (
+    sample: PostureHistorySampleInput,
+  ) => Promise<PostureHistoryData>;
   requestCameraPermission: () => Promise<boolean>;
   saveSettings: (settings: AppSettings) => Promise<AppSettings>;
+  setEdgeGlow: (active: boolean) => Promise<boolean>;
   showPostureNotification: (
     payload: PostureNotificationPayload,
   ) => Promise<boolean>;
+  updateTrayState: (payload: TrayStatePayload) => Promise<boolean>;
 };
 
 declare global {

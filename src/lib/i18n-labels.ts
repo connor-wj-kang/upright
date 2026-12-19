@@ -1,3 +1,5 @@
+import type { CameraPermissionStatus } from '@/shared/ipc';
+
 import {
   POSTURE_ERROR_CODES,
   type PostureState,
@@ -6,13 +8,19 @@ import {
 import { m } from '@/paraglide/messages';
 import {
   type AppLocale,
+  BREAK_INTERVAL_MAX_MINUTES,
+  BREAK_INTERVAL_MIN_MINUTES,
   CAMERA_DEVICE_ID_MAX_LENGTH,
+  DAILY_UPRIGHT_GOAL_MAX_MINUTES,
+  DAILY_UPRIGHT_GOAL_MIN_MINUTES,
   DISPLAY_NAME_MAX_LENGTH,
   GRACE_PERIOD_MAX_SECONDS,
   GRACE_PERIOD_MIN_SECONDS,
+  type HistoryRetentionDays,
   type PostureSensitivity,
   REMINDER_COOLDOWN_MAX_SECONDS,
   REMINDER_COOLDOWN_MIN_SECONDS,
+  type ReminderDelivery,
   SETTINGS_VALIDATION_ERRORS,
   type Theme,
 } from '@/shared/settings';
@@ -46,6 +54,57 @@ export const getPostureSensitivityLabel = (
       return m.sensitivity_relaxed(undefined, options);
     case 'strict':
       return m.sensitivity_strict(undefined, options);
+  }
+};
+
+export const getReminderDeliveryLabel = (
+  delivery: ReminderDelivery,
+  locale: AppLocale,
+): string => {
+  const options = { locale };
+  switch (delivery) {
+    case 'both':
+      return m.reminders_delivery_both_title(undefined, options);
+    case 'chime':
+      return m.reminders_delivery_chime_title(undefined, options);
+    case 'glow':
+      return m.reminders_delivery_glow_title(undefined, options);
+    case 'notification':
+      return m.reminders_delivery_notification_title(undefined, options);
+  }
+};
+
+export const getHistoryRetentionLabel = (
+  days: HistoryRetentionDays,
+  locale: AppLocale,
+): string => {
+  const options = { locale };
+  switch (days) {
+    case 30:
+      return m.privacy_retention_30(undefined, options);
+    case 90:
+      return m.privacy_retention_90(undefined, options);
+    case 365:
+      return m.privacy_retention_365(undefined, options);
+  }
+};
+
+export const getCameraPermissionLabel = (
+  status: CameraPermissionStatus,
+  locale: AppLocale,
+): string => {
+  const options = { locale };
+  switch (status) {
+    case 'denied':
+      return m.privacy_permission_denied(undefined, options);
+    case 'granted':
+      return m.privacy_permission_granted(undefined, options);
+    case 'not-determined':
+      return m.privacy_permission_not_determined(undefined, options);
+    case 'restricted':
+      return m.privacy_permission_restricted(undefined, options);
+    case 'unknown':
+      return m.privacy_permission_unknown(undefined, options);
   }
 };
 
@@ -179,7 +238,11 @@ export const localizeFieldErrors = (
     issue?.message ? { message: format(issue.message) } : undefined,
   );
 
-type SettingsNumericField = 'gracePeriodSeconds' | 'reminderCooldownSeconds';
+type SettingsNumericField =
+  | 'breakIntervalMinutes'
+  | 'dailyUprightGoalMinutes'
+  | 'gracePeriodSeconds'
+  | 'reminderCooldownSeconds';
 
 export const formatSettingsValidationError = (
   message: string,
@@ -188,9 +251,22 @@ export const formatSettingsValidationError = (
 ): string => {
   const options = { locale };
   switch (message) {
+    case SETTINGS_VALIDATION_ERRORS.breakIntervalOutOfRange:
+      return m.settings_validation_break_interval_range(
+        { max: BREAK_INTERVAL_MAX_MINUTES, min: BREAK_INTERVAL_MIN_MINUTES },
+        options,
+      );
     case SETTINGS_VALIDATION_ERRORS.cameraDeviceIdTooLong:
       return m.settings_validation_camera_device_id_too_long(
         { max: CAMERA_DEVICE_ID_MAX_LENGTH },
+        options,
+      );
+    case SETTINGS_VALIDATION_ERRORS.dailyUprightGoalOutOfRange:
+      return m.settings_validation_daily_goal_range(
+        {
+          max: DAILY_UPRIGHT_GOAL_MAX_MINUTES,
+          min: DAILY_UPRIGHT_GOAL_MIN_MINUTES,
+        },
         options,
       );
     case SETTINGS_VALIDATION_ERRORS.displayNameRequired:
@@ -214,6 +290,21 @@ export const formatSettingsValidationError = (
         options,
       );
     default:
+      if (numericField === 'breakIntervalMinutes') {
+        return m.settings_validation_break_interval_range(
+          { max: BREAK_INTERVAL_MAX_MINUTES, min: BREAK_INTERVAL_MIN_MINUTES },
+          options,
+        );
+      }
+      if (numericField === 'dailyUprightGoalMinutes') {
+        return m.settings_validation_daily_goal_range(
+          {
+            max: DAILY_UPRIGHT_GOAL_MAX_MINUTES,
+            min: DAILY_UPRIGHT_GOAL_MIN_MINUTES,
+          },
+          options,
+        );
+      }
       if (numericField === 'gracePeriodSeconds') {
         return m.settings_validation_grace_period_range(
           { max: GRACE_PERIOD_MAX_SECONDS, min: GRACE_PERIOD_MIN_SECONDS },

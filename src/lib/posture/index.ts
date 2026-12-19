@@ -1,3 +1,4 @@
+export { playGentleChime } from './chime';
 export { type CameraDeviceOption, enumerateCameras } from './frame-sampler';
 export { type PostureDelegate } from './mediapipe-landmarker';
 export { getPostureThresholds } from './metrics';

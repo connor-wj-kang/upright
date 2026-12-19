@@ -22,6 +22,17 @@ import {
 
 const MIN_SHOULDER_WIDTH_RATIO = 1e-3;
 const RATIO_DENOMINATOR_EPSILON = 1e-4;
+export const DEFAULT_NEUTRAL_CERVICAL_LEAN_DEG = 12;
+export const MIN_CERVICAL_LEAN_DEG = 0;
+export const MAX_CERVICAL_LEAN_DEG = 45;
+export const DEFAULT_CALIBRATED_SCREEN_DISTANCE_CM = 60;
+export const MIN_SCREEN_DISTANCE_CM = 35;
+export const MAX_SCREEN_DISTANCE_CM = 95;
+
+const clampRange = (value: number, min: number, max: number): number =>
+  Math.min(max, Math.max(min, value));
+
+const roundToTenth = (value: number): number => Math.round(value * 10) / 10;
 
 const resolveDimension = (
   value: number | undefined,
@@ -223,6 +234,63 @@ export const computePostureDeviations = (
     shoulderWidthExpansion,
     slouchDropRatio,
   };
+};
+
+export const estimateCervicalLeanDeg = (
+  deviations: null | PostureDeviations,
+): null | number => {
+  if (deviations === null) {
+    return null;
+  }
+  const { earToShoulderExpansion, shoulderWidthExpansion, slouchDropRatio } =
+    deviations;
+  if (
+    !Number.isFinite(shoulderWidthExpansion) ||
+    !Number.isFinite(slouchDropRatio) ||
+    (earToShoulderExpansion !== null &&
+      !Number.isFinite(earToShoulderExpansion))
+  ) {
+    return null;
+  }
+
+  const forwardExpansion =
+    earToShoulderExpansion !== null
+      ? 0.65 * earToShoulderExpansion + 0.35 * shoulderWidthExpansion
+      : shoulderWidthExpansion;
+
+  const rawLeanDeg =
+    DEFAULT_NEUTRAL_CERVICAL_LEAN_DEG +
+    forwardExpansion * 50 +
+    slouchDropRatio * 40;
+
+  return roundToTenth(
+    clampRange(rawLeanDeg, MIN_CERVICAL_LEAN_DEG, MAX_CERVICAL_LEAN_DEG),
+  );
+};
+
+export const estimateScreenDistanceCm = (
+  metrics: null | PostureMetrics,
+  baseline: null | PostureBaseline,
+): null | number => {
+  if (metrics === null || baseline === null) {
+    return null;
+  }
+  if (
+    !Number.isFinite(baseline.shoulderWidth) ||
+    !Number.isFinite(metrics.shoulderWidth) ||
+    baseline.shoulderWidth <= 0 ||
+    metrics.shoulderWidth <= 0
+  ) {
+    return null;
+  }
+
+  const rawDistanceCm =
+    (baseline.shoulderWidth / metrics.shoulderWidth) *
+    DEFAULT_CALIBRATED_SCREEN_DISTANCE_CM;
+
+  return roundToTenth(
+    clampRange(rawDistanceCm, MIN_SCREEN_DISTANCE_CM, MAX_SCREEN_DISTANCE_CM),
+  );
 };
 
 export const createEmptyHysteresisFlags = (): PostureHysteresisFlags => ({

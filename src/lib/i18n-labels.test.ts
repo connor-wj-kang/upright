@@ -9,9 +9,12 @@ import {
   formatPostureError,
   formatPostureNotification,
   formatSettingsValidationError,
+  getCameraPermissionLabel,
+  getHistoryRetentionLabel,
   getPostureSensitivityLabel,
   getPostureStateLabel,
   getPostureViolationLabel,
+  getReminderDeliveryLabel,
   getThemeLabel,
 } from './i18n-labels';
 
@@ -21,6 +24,28 @@ describe('i18n labels', () => {
     expect(getThemeLabel('dark', 'en')).toBe('Dark');
     expect(getThemeLabel('light', 'zh-CN')).toBe('浅色');
     expect(getThemeLabel('dark', 'zh-CN')).toBe('深色');
+  });
+
+  it('returns localized reminder delivery, history retention, and camera permission labels', () => {
+    expect(getReminderDeliveryLabel('glow', 'en')).toBe('Ambient Edge Glow');
+    expect(getReminderDeliveryLabel('chime', 'zh-CN')).toBe('轻柔提示音');
+    expect(getReminderDeliveryLabel('both', 'en')).toBe('Edge Glow + Chime');
+    expect(getReminderDeliveryLabel('notification', 'zh-CN')).toBe(
+      '系统桌面通知',
+    );
+
+    expect(getHistoryRetentionLabel(30, 'en')).toBe('30 Days');
+    expect(getHistoryRetentionLabel(90, 'zh-CN')).toBe('90 天');
+    expect(getHistoryRetentionLabel(365, 'en')).toBe('1 Year');
+    expect(getHistoryRetentionLabel(365, 'zh-CN')).toBe('1 年');
+
+    expect(getCameraPermissionLabel('granted', 'en')).toBe('Camera Allowed');
+    expect(getCameraPermissionLabel('not-determined', 'zh-CN')).toBe(
+      '需要授权',
+    );
+    expect(getCameraPermissionLabel('denied', 'en')).toBe('Camera Denied');
+    expect(getCameraPermissionLabel('restricted', 'zh-CN')).toBe('摄像头受限');
+    expect(getCameraPermissionLabel('unknown', 'en')).toBe('Ready');
   });
 
   it('returns localized posture sensitivity, state, and violation labels', () => {
@@ -119,6 +144,18 @@ describe('i18n labels', () => {
     ).toBe('重复提醒间隔必须是 0 到 600 之间的整数（秒）');
     expect(
       formatSettingsValidationError(
+        SETTINGS_VALIDATION_ERRORS.breakIntervalOutOfRange,
+        'en',
+      ),
+    ).toBe('Break interval must be an integer between 15 and 120 minutes');
+    expect(
+      formatSettingsValidationError(
+        SETTINGS_VALIDATION_ERRORS.dailyUprightGoalOutOfRange,
+        'zh-CN',
+      ),
+    ).toBe('每日端正目标必须是 30 到 720 之间的整数（分钟）');
+    expect(
+      formatSettingsValidationError(
         SETTINGS_VALIDATION_ERRORS.cameraDeviceIdTooLong,
         'en',
       ),
@@ -137,6 +174,20 @@ describe('i18n labels', () => {
         'reminderCooldownSeconds',
       ),
     ).toBe('重复提醒间隔必须是 0 到 600 之间的整数（秒）');
+    expect(
+      formatSettingsValidationError(
+        'Invalid input: expected number, received NaN',
+        'en',
+        'breakIntervalMinutes',
+      ),
+    ).toBe('Break interval must be an integer between 15 and 120 minutes');
+    expect(
+      formatSettingsValidationError(
+        'Invalid input: expected number, received NaN',
+        'zh-CN',
+        'dailyUprightGoalMinutes',
+      ),
+    ).toBe('每日端正目标必须是 30 到 720 之间的整数（分钟）');
     expect(formatSettingsValidationError('Custom error', 'en')).toBe(
       'Custom error',
     );

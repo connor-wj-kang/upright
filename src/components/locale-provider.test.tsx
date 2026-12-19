@@ -19,7 +19,7 @@ const LocaleHarness = () => {
   return (
     <div>
       <span data-testid="current-locale">{locale}</span>
-      <span data-testid="nav-label">{t(m.nav_settings)}</span>
+      <span data-testid="nav-label">{t(m.nav_reminders)}</span>
       <span data-testid="greeting">
         {t(m.account_signed_in_as, { username: 'Ada' })}
       </span>
@@ -55,7 +55,7 @@ describe('LocaleProvider', () => {
     );
 
     expect(screen.getByTestId('current-locale')).toHaveTextContent('en');
-    expect(screen.getByTestId('nav-label')).toHaveTextContent('Settings');
+    expect(screen.getByTestId('nav-label')).toHaveTextContent('Reminders');
     expect(screen.getByTestId('greeting')).toHaveTextContent(
       'Signed in as @Ada',
     );
@@ -64,7 +64,7 @@ describe('LocaleProvider', () => {
     await user.click(screen.getByRole('button', { name: 'Switch to zh-CN' }));
 
     expect(screen.getByTestId('current-locale')).toHaveTextContent('zh-CN');
-    expect(screen.getByTestId('nav-label')).toHaveTextContent('设置');
+    expect(screen.getByTestId('nav-label')).toHaveTextContent('提醒');
     expect(screen.getByTestId('greeting')).toHaveTextContent('当前登录：@Ada');
     expect(document.documentElement.lang).toBe('zh-CN');
     expect(window.localStorage.getItem(LOCALE_STORAGE_KEY)).toBe('zh-CN');
@@ -72,7 +72,7 @@ describe('LocaleProvider', () => {
     await user.click(screen.getByRole('button', { name: 'Switch to en' }));
 
     expect(screen.getByTestId('current-locale')).toHaveTextContent('en');
-    expect(screen.getByTestId('nav-label')).toHaveTextContent('Settings');
+    expect(screen.getByTestId('nav-label')).toHaveTextContent('Reminders');
     expect(screen.getByTestId('greeting')).toHaveTextContent(
       'Signed in as @Ada',
     );

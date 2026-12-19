@@ -8,6 +8,8 @@ import {
   settingsSchema,
 } from '../shared/settings';
 
+let activeSettingsStore: null | Store<AppSettings> = null;
+
 const readSettings = (settingsStore: Store<AppSettings>): AppSettings => {
   const persistedEntries = Object.entries(
     settingsStore.store as Record<string, unknown>,
@@ -19,11 +21,15 @@ const readSettings = (settingsStore: Store<AppSettings>): AppSettings => {
   return parsed.success ? parsed.data : defaultSettings;
 };
 
+export const getPersistedSettings = (): AppSettings =>
+  activeSettingsStore ? readSettings(activeSettingsStore) : defaultSettings;
+
 export const registerSettingsIpc = (): void => {
   const settingsStore = new Store<AppSettings>({
     defaults: defaultSettings,
     name: 'settings',
   });
+  activeSettingsStore = settingsStore;
   nativeTheme.themeSource = readSettings(settingsStore).theme;
 
   ipcMain.handle(SETTINGS_IPC_CHANNELS.get, (): AppSettings => {

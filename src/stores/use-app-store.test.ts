@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { getLocale } from '@/paraglide/runtime';
+import { defaultPostureHistory, defaultTrayState } from '@/shared/history';
 import { type ElectronAPI } from '@/shared/ipc';
 import { type AppSettings, defaultSettings } from '@/shared/settings';
 
@@ -14,11 +15,23 @@ import {
 const createElectronApiMock = (
   overrides: Partial<ElectronAPI> = {},
 ): ElectronAPI => ({
+  clearHistory: vi.fn(async () => defaultPostureHistory),
+  dispatchTrayAction: vi.fn(async () => true),
   getCameraPermission: vi.fn(async () => 'granted' as const),
+  getHistory: vi.fn(async () => defaultPostureHistory),
   getSettings: vi.fn(async () => defaultSettings),
+  getTrayState: vi.fn(async () => defaultTrayState),
+  logBreak: vi.fn(async () => defaultPostureHistory),
+  onMainAction: vi.fn(() => () => undefined),
+  onMainNavigate: vi.fn(() => () => undefined),
+  onTrayStateChange: vi.fn(() => () => undefined),
+  openMainRoute: vi.fn(async () => true),
+  recordHistorySample: vi.fn(async () => defaultPostureHistory),
   requestCameraPermission: vi.fn(async () => true),
   saveSettings: vi.fn(async (next: AppSettings) => next),
+  setEdgeGlow: vi.fn(async () => true),
   showPostureNotification: vi.fn(async () => true),
+  updateTrayState: vi.fn(async () => true),
   ...overrides,
 });
 
