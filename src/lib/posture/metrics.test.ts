@@ -6,11 +6,19 @@ import {
   computePostureDeviations,
   computePostureMetrics,
   createEmptyHysteresisFlags,
+  DEFAULT_CALIBRATED_SCREEN_DISTANCE_CM,
+  DEFAULT_NEUTRAL_CERVICAL_LEAN_DEG,
+  estimateCervicalLeanDeg,
+  estimateScreenDistanceCm,
   evaluatePostureHysteresis,
   extractTrackedLandmarks,
   getPostureThresholds,
   hasAnyTrackedLandmark,
   isLandmarkVisible,
+  MAX_CERVICAL_LEAN_DEG,
+  MAX_SCREEN_DISTANCE_CM,
+  MIN_CERVICAL_LEAN_DEG,
+  MIN_SCREEN_DISTANCE_CM,
 } from './metrics';
 import {
   type NormalizedLandmark,
@@ -405,5 +413,94 @@ describe('computePostureDeviations and evaluatePostureHysteresis', () => {
     expect(earsLost.activeFlags.headTilt).toBe(false);
     expect(earsLost.activeFlags.shoulderTilt).toBe(true);
     expect(earsLost.activeViolations).toEqual(['shoulder-tilt']);
+  });
+});
+
+describe('estimateCervicalLeanDeg and estimateScreenDistanceCm', () => {
+  it('anchors neutral cervical lean at 12° and scales smoothly within 0..45°', () => {
+    expect(estimateCervicalLeanDeg(null)).toBeNull();
+
+    const neutral = estimateCervicalLeanDeg({
+      earToShoulderExpansion: 0,
+      headTiltDeltaDeg: 0,
+      shoulderTiltDeltaDeg: 0,
+      shoulderWidthExpansion: 0,
+      slouchDropRatio: 0,
+    });
+    expect(neutral).toBe(DEFAULT_NEUTRAL_CERVICAL_LEAN_DEG);
+
+    const mildForward = estimateCervicalLeanDeg({
+      earToShoulderExpansion: 0.15,
+      headTiltDeltaDeg: 0,
+      shoulderTiltDeltaDeg: 0,
+      shoulderWidthExpansion: 0.1,
+      slouchDropRatio: 0.12,
+    });
+    const heavySlouch = estimateCervicalLeanDeg({
+      earToShoulderExpansion: 0.25,
+      headTiltDeltaDeg: 0,
+      shoulderTiltDeltaDeg: 0,
+      shoulderWidthExpansion: 0.2,
+      slouchDropRatio: 0.25,
+    });
+    expect(mildForward).not.toBeNull();
+    expect(heavySlouch).not.toBeNull();
+    expect(mildForward!).toBeGreaterThan(DEFAULT_NEUTRAL_CERVICAL_LEAN_DEG);
+    expect(heavySlouch!).toBeGreaterThan(mildForward!);
+
+    const occludedEars = estimateCervicalLeanDeg({
+      earToShoulderExpansion: null,
+      headTiltDeltaDeg: null,
+      shoulderTiltDeltaDeg: 0,
+      shoulderWidthExpansion: 0.2,
+      slouchDropRatio: 0.1,
+    });
+    expect(occludedEars).toBeCloseTo(26, 1);
+
+    expect(
+      estimateCervicalLeanDeg({
+        earToShoulderExpansion: 1.5,
+        headTiltDeltaDeg: 0,
+        shoulderTiltDeltaDeg: 0,
+        shoulderWidthExpansion: 1.2,
+        slouchDropRatio: 1.0,
+      }),
+    ).toBe(MAX_CERVICAL_LEAN_DEG);
+
+    expect(
+      estimateCervicalLeanDeg({
+        earToShoulderExpansion: -0.5,
+        headTiltDeltaDeg: 0,
+        shoulderTiltDeltaDeg: 0,
+        shoulderWidthExpansion: -0.5,
+        slouchDropRatio: -0.5,
+      }),
+    ).toBe(MIN_CERVICAL_LEAN_DEG);
+  });
+
+  it('estimates screen distance from calibrated shoulder width ratio and clamps to 35..95 cm', () => {
+    const baseline = createBaseline({ shoulderWidth: 120 });
+
+    expect(estimateScreenDistanceCm(null, baseline)).toBeNull();
+    expect(estimateScreenDistanceCm(createMetrics(), null)).toBeNull();
+    expect(
+      estimateScreenDistanceCm(createMetrics({ shoulderWidth: 0 }), baseline),
+    ).toBeNull();
+
+    expect(
+      estimateScreenDistanceCm(createMetrics({ shoulderWidth: 120 }), baseline),
+    ).toBe(DEFAULT_CALIBRATED_SCREEN_DISTANCE_CM);
+
+    expect(
+      estimateScreenDistanceCm(createMetrics({ shoulderWidth: 150 }), baseline),
+    ).toBe(48);
+
+    expect(
+      estimateScreenDistanceCm(createMetrics({ shoulderWidth: 250 }), baseline),
+    ).toBe(MIN_SCREEN_DISTANCE_CM);
+
+    expect(
+      estimateScreenDistanceCm(createMetrics({ shoulderWidth: 60 }), baseline),
+    ).toBe(MAX_SCREEN_DISTANCE_CM);
   });
 });

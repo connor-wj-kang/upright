@@ -2,11 +2,16 @@ import { app, BrowserWindow, protocol, session } from 'electron';
 import started from 'electron-squirrel-startup';
 import path from 'node:path';
 
+import { registerHistoryIpc } from './main/history-store';
 import {
   MEDIAPIPE_PRIVILEGED_SCHEME,
   registerMediaPipeAssetProtocol,
 } from './main/mediapipe-assets';
 import { registerPostureIpc } from './main/posture-ipc';
+import {
+  registerReminderOverlay,
+  type ReminderOverlayController,
+} from './main/reminder-overlay';
 import {
   hardenWebContents,
   installContentSecurityPolicy,
@@ -14,7 +19,13 @@ import {
   installPermissionHandlers,
 } from './main/security';
 import { registerSettingsIpc } from './main/settings-store';
+import { createTrayController, type TrayController } from './main/tray';
 import { configureUserDataDir } from './main/user-data';
+
+let isQuitting = false;
+let mainWindow: BrowserWindow | null = null;
+let reminderOverlay: null | ReminderOverlayController = null;
+let trayController: null | TrayController = null;
 
 const resolveConvexUrl = (): string | undefined => {
   const buildConvexUrl = import.meta.env.VITE_CONVEX_URL?.trim() || undefined;
@@ -32,11 +43,14 @@ const resolveMediaPipeAssetsRootDir = (): string =>
     ? path.join(app.getAppPath(), 'public', 'mediapipe')
     : path.join(__dirname, `../renderer/${MAIN_WINDOW_VITE_NAME}/mediapipe`);
 
-const createWindow = async () => {
-  const mainWindow = new BrowserWindow({
+const createWindow = async (): Promise<BrowserWindow> => {
+  const window = new BrowserWindow({
     height: 740,
     minHeight: 620,
     minWidth: 900,
+    ...(process.platform === 'darwin'
+      ? { titleBarStyle: 'hiddenInset' as const }
+      : {}),
     webPreferences: {
       backgroundThrottling: false,
       contextIsolation: true,
@@ -47,19 +61,48 @@ const createWindow = async () => {
     width: 1120,
   });
 
+  mainWindow = window;
+
+  window.on('close', (event) => {
+    if (!isQuitting && process.platform === 'darwin') {
+      event.preventDefault();
+      window.hide();
+    }
+  });
+
+  window.on('closed', () => {
+    if (mainWindow === window) {
+      mainWindow = null;
+    }
+  });
+
   const rendererHtmlPath = resolveRendererHtmlPath();
 
-  hardenWebContents(mainWindow.webContents, {
+  hardenWebContents(window.webContents, {
     devServerUrl: MAIN_WINDOW_VITE_DEV_SERVER_URL,
     rendererHtmlPath,
   });
 
   if (MAIN_WINDOW_VITE_DEV_SERVER_URL) {
-    mainWindow.webContents.openDevTools();
-    await mainWindow.loadURL(MAIN_WINDOW_VITE_DEV_SERVER_URL);
+    window.webContents.openDevTools();
+    await window.loadURL(MAIN_WINDOW_VITE_DEV_SERVER_URL);
   } else {
-    await mainWindow.loadFile(rendererHtmlPath);
+    await window.loadFile(rendererHtmlPath);
   }
+
+  return window;
+};
+
+const showMainWindow = async (): Promise<BrowserWindow> => {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    if (mainWindow.isMinimized()) {
+      mainWindow.restore();
+    }
+    mainWindow.show();
+    mainWindow.focus();
+    return mainWindow;
+  }
+  return await createWindow();
 };
 
 // WHY: Exit early while Squirrel handles Windows installer shortcuts.
@@ -71,6 +114,14 @@ if (started) {
   configureUserDataDir(app);
   // WHY: Custom schemes must be registered as privileged before app.whenReady() so fetch() and WASM streaming work.
   protocol.registerSchemesAsPrivileged([MEDIAPIPE_PRIVILEGED_SCHEME]);
+
+  app.on('before-quit', () => {
+    isQuitting = true;
+    trayController?.destroy();
+    trayController = null;
+    reminderOverlay?.destroy();
+    reminderOverlay = null;
+  });
 
   app
     .whenReady()
@@ -89,15 +140,24 @@ if (started) {
         rendererHtmlPath,
       });
       registerSettingsIpc();
+      registerHistoryIpc();
       registerPostureIpc();
+      reminderOverlay = registerReminderOverlay({
+        devServerUrl: MAIN_WINDOW_VITE_DEV_SERVER_URL,
+        rendererHtmlPath,
+      });
+      trayController = createTrayController({
+        devServerUrl: MAIN_WINDOW_VITE_DEV_SERVER_URL,
+        getMainWindow: () => mainWindow,
+        rendererHtmlPath,
+        showMainWindow,
+      });
       await createWindow();
 
       app.on('activate', () => {
-        if (BrowserWindow.getAllWindows().length === 0) {
-          createWindow().catch((cause: unknown) => {
-            console.error('Failed to recreate main window:', cause);
-          });
-        }
+        showMainWindow().catch((cause: unknown) => {
+          console.error('Failed to show main window:', cause);
+        });
       });
     })
     .catch((cause: unknown) => {

@@ -7,7 +7,7 @@ import {
   defaultSettings,
   DISPLAY_NAME_MAX_LENGTH,
 } from '../shared/settings';
-import { registerSettingsIpc } from './settings-store';
+import { getPersistedSettings, registerSettingsIpc } from './settings-store';
 
 type IpcHandler = (_event: unknown, ...args: unknown[]) => unknown;
 
@@ -99,9 +99,10 @@ describe('registerSettingsIpc', () => {
 
     const getSettings = getHandler(SETTINGS_IPC_CHANNELS.get);
     expect(getSettings({})).toEqual(defaultSettings);
+    expect(getPersistedSettings()).toEqual(defaultSettings);
   });
 
-  it('syncs nativeTheme from persisted legacy settings and merges missing posture fields with defaults', () => {
+  it('syncs nativeTheme from persisted legacy settings and merges missing posture/reminder fields with defaults', () => {
     electronMocks.storeState.initialData = {
       displayName: 'Ada',
       gracePeriodSeconds: undefined,
@@ -132,43 +133,64 @@ describe('registerSettingsIpc', () => {
     const saved = saveSettings(
       {},
       {
+        breakIntervalMinutes: 60,
+        breakRemindersEnabled: false,
         cameraDeviceId: 'webcam-1',
+        dailyUprightGoalMinutes: 360,
         displayName: '  Connor  ',
         gracePeriodSeconds: 15,
+        historyRetentionDays: 90,
         locale: 'zh-CN',
         notificationsEnabled: false,
         postureSensitivity: 'strict',
+        quietDuringFullscreen: false,
         reminderCooldownSeconds: 120,
+        reminderDelivery: 'both',
         theme: 'dark',
+        trayQuickPauseEnabled: false,
       },
     );
 
     const expected: AppSettings = {
+      breakIntervalMinutes: 60,
+      breakRemindersEnabled: false,
       cameraDeviceId: 'webcam-1',
+      dailyUprightGoalMinutes: 360,
       displayName: 'Connor',
       gracePeriodSeconds: 15,
+      historyRetentionDays: 90,
       locale: 'zh-CN',
       notificationsEnabled: false,
       postureSensitivity: 'strict',
+      quietDuringFullscreen: false,
       reminderCooldownSeconds: 120,
+      reminderDelivery: 'both',
       theme: 'dark',
+      trayQuickPauseEnabled: false,
     };
 
     expect(saved).toEqual(expected);
     expect(electronMocks.storeInstances[0]?.store).toEqual(expected);
     expect(electronMocks.nativeTheme.themeSource).toBe('dark');
     expect(getSettings({})).toEqual(expected);
+    expect(getPersistedSettings()).toEqual(expected);
 
     const updated = saveSettings(
       {},
       {
         ...expected,
+        historyRetentionDays: 365,
         theme: 'light',
       },
     );
 
-    expect(updated).toEqual({ ...expected, theme: 'light' });
+    expect(updated).toEqual({
+      ...expected,
+      historyRetentionDays: 365,
+      theme: 'light',
+    });
     expect(electronMocks.nativeTheme.themeSource).toBe('light');
+    expect(getPersistedSettings().historyRetentionDays).toBe(365);
   });
 
   it('rejects invalid IPC save payloads without mutating store or nativeTheme', () => {
@@ -179,16 +201,20 @@ describe('registerSettingsIpc', () => {
 
     const invalidPayloads: unknown[] = [
       null,
+      { ...defaultSettings, breakIntervalMinutes: 10 },
+      { ...defaultSettings, dailyUprightGoalMinutes: 800 },
       { ...defaultSettings, displayName: '   ' },
       {
         ...defaultSettings,
         displayName: 'a'.repeat(DISPLAY_NAME_MAX_LENGTH + 1),
       },
       { ...defaultSettings, gracePeriodSeconds: 0 },
+      { ...defaultSettings, historyRetentionDays: 60 },
       { ...defaultSettings, locale: 'fr' },
       { ...defaultSettings, notificationsEnabled: 'yes' },
       { ...defaultSettings, postureSensitivity: 'aggressive' },
       { ...defaultSettings, reminderCooldownSeconds: 601 },
+      { ...defaultSettings, reminderDelivery: 'banner' },
       { ...defaultSettings, theme: 'high-contrast' },
     ];
 

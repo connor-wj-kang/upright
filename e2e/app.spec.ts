@@ -22,161 +22,87 @@ const MEDIAPIPE_OFFLINE_ASSETS = [
 ] as const;
 
 test.describe('Upright Electron app', () => {
-  test('renders 3-route sidebar, starts privacy-first with camera off, and shows empty Session Log', async ({
+  test('renders 4-route floating sidebar, starts privacy-first without video, and opens Show All Data sheet', async ({
     page,
   }) => {
     await expect(page).toHaveTitle('Upright');
     await expect(
-      page.getByRole('heading', { level: 1, name: 'Monitor' }),
+      page.getByRole('heading', { level: 1, name: 'Overview' }),
     ).toBeVisible();
 
     await expect(
-      page.getByRole('link', { exact: true, name: 'Monitor' }),
+      page.getByRole('link', { exact: true, name: 'Overview' }),
     ).toBeVisible();
     await expect(
-      page.getByRole('link', { exact: true, name: 'Session Log' }),
+      page.getByRole('link', { exact: true, name: 'Calibration' }),
     ).toBeVisible();
     await expect(
-      page.getByRole('link', { exact: true, name: 'Settings' }),
+      page.getByRole('link', { exact: true, name: 'Reminders' }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole('link', { exact: true, name: 'Privacy' }),
     ).toBeVisible();
 
-    const sidebarStatus = page.getByRole('status');
-    await expect(sidebarStatus.getByText('Live status')).toBeVisible();
-    await expect(sidebarStatus.getByText('Stopped')).toBeVisible();
-    await expect(sidebarStatus.getByText('Camera is off')).toBeVisible();
+    await expect(page.locator('video')).toHaveCount(0);
 
     const main = page.getByRole('main');
-    await expect(main.getByText('Camera & calibration')).toBeVisible();
-    await expect(main.getByText('Stopped', { exact: true })).toBeVisible();
-    await expect(main.getByText('Camera is off')).toBeVisible();
-    await expect(
-      main.getByText(
-        'Start monitoring when you are ready. Upright never enables your camera automatically.',
-      ),
-    ).toBeVisible();
+    await expect(main.getByText('Live Alignment')).toBeVisible();
+    await expect(main.getByText('Posture & Cervical Activity')).toBeVisible();
+    await expect(main.getByText('Cervical Angle & Neck Strain')).toBeVisible();
+    await expect(main.getByText('Screen Distance')).toBeVisible();
+    await expect(main.getByText('Stand & Neck Breaks')).toBeVisible();
     await expect(
       main.getByRole('button', { name: 'Start monitoring' }),
     ).toBeVisible();
-    await expect(page.locator('video')).toHaveCount(0);
 
-    await expect(main.getByText('Live telemetry')).toBeVisible();
-    await expect(main.getByText('Balanced', { exact: true })).toBeVisible();
-    await expect(main.getByText('Standby', { exact: true })).toBeVisible();
-    await expect(main.getByText('Session score: —')).toBeVisible();
+    await main.getByRole('button', { name: '+ Log Break' }).click();
+    await expect(main.getByText('1 of 7')).toBeVisible();
 
-    const hidePreviewButton = main.getByRole('button', {
-      name: 'Hide preview',
-    });
-    const hideGuidesButton = main.getByRole('button', { name: 'Hide guides' });
-    await expect(hidePreviewButton).toHaveAttribute('aria-pressed', 'false');
-    await expect(hideGuidesButton).toHaveAttribute('aria-pressed', 'true');
-    await expect(hideGuidesButton).toBeEnabled();
-
-    await hidePreviewButton.click();
-    const showPreviewButton = main.getByRole('button', {
-      name: 'Show preview',
-    });
-    await expect(showPreviewButton).toHaveAttribute('aria-pressed', 'true');
-    await expect(hideGuidesButton).toBeDisabled();
-
-    await showPreviewButton.click();
-    await expect(hideGuidesButton).toBeEnabled();
-    await hideGuidesButton.click();
-    const showGuidesButton = main.getByRole('button', { name: 'Show guides' });
-    await expect(showGuidesButton).toHaveAttribute('aria-pressed', 'false');
-    await showGuidesButton.click();
-    await expect(hideGuidesButton).toHaveAttribute('aria-pressed', 'true');
-
-    await page.getByRole('link', { exact: true, name: 'Session Log' }).click();
+    await main.getByRole('button', { name: 'Show All Data' }).first().click();
     await expect(
-      page.getByRole('heading', { level: 1, name: 'Session Log' }),
+      page.getByRole('heading', { name: 'All Posture Data' }),
     ).toBeVisible();
-    await expect(main.getByText('Posture score')).toBeVisible();
-    await expect(main.getByText('Upright time')).toBeVisible();
-    await expect(main.getByText('Bad episodes')).toBeVisible();
-    await expect(main.getByText('Longest streak')).toBeVisible();
-    await expect(main.getByText('Away / idle')).toBeVisible();
-    await expect(main.getByText('No session activity yet')).toBeVisible();
-    await expect(
-      main.getByRole('button', { name: 'Clear log' }),
-    ).toBeDisabled();
-    await expect(sidebarStatus.getByText('Stopped')).toBeVisible();
+    await page.getByRole('tab', { name: 'Session Events' }).click();
+    await expect(page.getByText('No session activity yet')).toBeVisible();
+    await page.getByRole('button', { name: 'Done' }).click();
 
-    await main.getByRole('link', { name: 'Go to Monitor' }).click();
+    await page.getByRole('link', { exact: true, name: 'Calibration' }).click();
     await expect(
-      page.getByRole('heading', { level: 1, name: 'Monitor' }),
+      page.getByRole('heading', { level: 1, name: 'Calibration' }),
     ).toBeVisible();
+    await expect(main.getByText('Baseline & Sensitivity')).toBeVisible();
+    await expect(main.getByText('On-device calibration')).toBeVisible();
 
-    await page.getByRole('link', { exact: true, name: 'Settings' }).click();
+    await page.getByRole('link', { exact: true, name: 'Reminders' }).click();
     await expect(
-      page.getByRole('heading', { level: 1, name: 'Settings' }),
+      page.getByRole('heading', { level: 1, name: 'Reminders' }),
     ).toBeVisible();
+    await expect(main.getByText('Ambient Edge Glow')).toBeVisible();
+    await expect(main.getByText('Timing & Pacing')).toBeVisible();
+
+    await page.getByRole('link', { exact: true, name: 'Privacy' }).click();
     await expect(
-      main.getByRole('heading', { level: 2, name: 'Posture detection' }),
+      page.getByRole('heading', { level: 1, name: 'Privacy' }),
     ).toBeVisible();
-    await expect(
-      main.getByRole('heading', { level: 2, name: 'General' }),
-    ).toBeVisible();
-    await expect(main.getByText('Local-first mode')).toBeVisible();
+    await expect(main.getByText('100% On-Device Processing')).toBeVisible();
+    await expect(main.getByText('Local Only')).toBeVisible();
+    await expect(main.getByText('Camera & Sensor')).toBeVisible();
+    await expect(main.getByText('Local Data', { exact: true })).toBeVisible();
   });
 
-  test('validates posture and general settings form inputs', async ({
+  test('validates and persists profile settings in Account Sheet across app restarts', async ({
+    electronApp,
+    launchElectron,
     page,
+    userDataDir,
   }) => {
-    await page.getByRole('link', { exact: true, name: 'Settings' }).click();
+    await page.getByRole('button', { name: /Account & preferences/i }).click();
+    await expect(
+      page.getByRole('heading', { name: 'Account & Preferences' }),
+    ).toBeVisible();
 
-    const graceInput = page.getByLabel('Grace period (seconds)');
-    const cooldownInput = page.getByLabel('Reminder cooldown (seconds)');
     const displayNameInput = page.getByLabel('Display name');
     const saveButton = page.getByRole('button', { name: 'Save settings' });
-
-    await graceInput.fill('0');
-    await graceInput.blur();
-    await expect(
-      page.getByText(
-        'Grace period must be an integer between 1 and 60 seconds',
-      ),
-    ).toBeVisible();
-    await expect(saveButton).toBeDisabled();
-
-    await graceInput.fill('61');
-    await expect(
-      page.getByText(
-        'Grace period must be an integer between 1 and 60 seconds',
-      ),
-    ).toBeVisible();
-    await expect(saveButton).toBeDisabled();
-
-    await graceInput.fill('8');
-    await expect(
-      page.getByText(
-        'Grace period must be an integer between 1 and 60 seconds',
-      ),
-    ).toBeHidden();
-
-    await cooldownInput.fill('-1');
-    await cooldownInput.blur();
-    await expect(
-      page.getByText(
-        'Reminder cooldown must be an integer between 0 and 600 seconds',
-      ),
-    ).toBeVisible();
-    await expect(saveButton).toBeDisabled();
-
-    await cooldownInput.fill('601');
-    await expect(
-      page.getByText(
-        'Reminder cooldown must be an integer between 0 and 600 seconds',
-      ),
-    ).toBeVisible();
-    await expect(saveButton).toBeDisabled();
-
-    await cooldownInput.fill('60');
-    await expect(
-      page.getByText(
-        'Reminder cooldown must be an integer between 0 and 600 seconds',
-      ),
-    ).toBeHidden();
 
     await displayNameInput.fill('   ');
     await displayNameInput.blur();
@@ -190,40 +116,9 @@ test.describe('Upright Electron app', () => {
     await expect(saveButton).toBeDisabled();
 
     await displayNameInput.fill('Connor');
-    await expect(
-      page.getByText('Display name must be at most 50 characters'),
-    ).toBeHidden();
     await expect(saveButton).toBeEnabled();
-  });
-
-  test('persists posture settings and display name in electron-store across app restarts', async ({
-    electronApp,
-    launchElectron,
-    page,
-    userDataDir,
-  }) => {
-    await page.getByRole('link', { exact: true, name: 'Settings' }).click();
-
-    await page.getByRole('combobox', { name: 'Sensitivity preset' }).click();
-    await page.getByRole('option', { name: 'Strict' }).click();
-    await page.getByLabel('Grace period (seconds)').fill('15');
-    await page.getByLabel('Reminder cooldown (seconds)').fill('120');
-
-    const notificationsSwitch = page.getByRole('switch', {
-      name: 'Desktop notifications',
-    });
-    await expect(notificationsSwitch).toBeChecked();
-    await notificationsSwitch.click();
-    await expect(notificationsSwitch).not.toBeChecked();
-
-    await page.getByLabel('Display name').fill('Connor');
-    await page.getByRole('button', { name: 'Save settings' }).click();
+    await saveButton.click();
     await expect(page.getByText('Settings saved.')).toBeVisible();
-
-    await page.getByRole('link', { exact: true, name: 'Monitor' }).click();
-    await expect(
-      page.getByRole('main').getByText('Strict', { exact: true }),
-    ).toBeVisible();
 
     await electronApp.close();
 
@@ -231,28 +126,72 @@ test.describe('Upright Electron app', () => {
     const restartedPage = await restartedApp.firstWindow();
     await restartedPage.waitForLoadState('domcontentloaded');
 
-    await expect(
-      restartedPage.getByRole('main').getByText('Strict', { exact: true }),
-    ).toBeVisible();
-
-    await restartedPage
-      .getByRole('link', { exact: true, name: 'Settings' })
-      .click();
-    await expect(
-      restartedPage.getByRole('combobox', { name: 'Sensitivity preset' }),
-    ).toContainText('Strict');
-    await expect(
-      restartedPage.getByLabel('Grace period (seconds)'),
-    ).toHaveValue('15');
-    await expect(
-      restartedPage.getByLabel('Reminder cooldown (seconds)'),
-    ).toHaveValue('120');
-    await expect(
-      restartedPage.getByRole('switch', { name: 'Desktop notifications' }),
-    ).not.toBeChecked();
+    await restartedPage.getByRole('button', { name: /Connor/i }).click();
     await expect(restartedPage.getByLabel('Display name')).toHaveValue(
       'Connor',
     );
+  });
+
+  test('persists Calibration sensitivity, Reminders preferences, and Privacy retention across app restarts', async ({
+    electronApp,
+    launchElectron,
+    page,
+    userDataDir,
+  }) => {
+    await page.getByRole('link', { exact: true, name: 'Calibration' }).click();
+    await page.getByRole('button', { name: 'Strict' }).click();
+
+    await page.getByRole('link', { exact: true, name: 'Reminders' }).click();
+    await page.getByText('Edge Glow + Chime').click();
+    await page.getByRole('button', { name: '30s' }).click();
+    await page.getByRole('button', { name: '5m' }).click();
+    await expect(page.getByText('Reminder preferences saved.')).toBeVisible();
+
+    const quietSwitch = page.getByRole('switch', {
+      name: 'Quiet During Full-Screen & Calls',
+    });
+    await expect(quietSwitch).toBeChecked();
+    await quietSwitch.click();
+    await expect(quietSwitch).not.toBeChecked();
+
+    await page.getByRole('link', { exact: true, name: 'Privacy' }).click();
+    await page.getByRole('combobox', { name: 'History Retention' }).click();
+    await page.getByRole('option', { name: '90 Days' }).click();
+
+    await electronApp.close();
+
+    const restartedApp = await launchElectron(userDataDir);
+    const restartedPage = await restartedApp.firstWindow();
+    await restartedPage.waitForLoadState('domcontentloaded');
+
+    await restartedPage
+      .getByRole('link', { exact: true, name: 'Calibration' })
+      .click();
+    await expect(
+      restartedPage.getByRole('button', { name: 'Strict' }),
+    ).toHaveAttribute('aria-pressed', 'true');
+
+    await restartedPage
+      .getByRole('link', { exact: true, name: 'Reminders' })
+      .click();
+    await expect(
+      restartedPage.getByRole('button', { name: '30s' }),
+    ).toHaveAttribute('aria-pressed', 'true');
+    await expect(
+      restartedPage.getByRole('button', { name: '5m' }),
+    ).toHaveAttribute('aria-pressed', 'true');
+    await expect(
+      restartedPage.getByRole('switch', {
+        name: 'Quiet During Full-Screen & Calls',
+      }),
+    ).not.toBeChecked();
+
+    await restartedPage
+      .getByRole('link', { exact: true, name: 'Privacy' })
+      .click();
+    await expect(
+      restartedPage.getByRole('combobox', { name: 'History Retention' }),
+    ).toContainText('90 Days');
   });
 
   test('switches language reactively across routes and persists locale across app restarts', async ({
@@ -263,7 +202,7 @@ test.describe('Upright Electron app', () => {
   }) => {
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');
     await expect(
-      page.getByRole('heading', { level: 1, name: 'Monitor' }),
+      page.getByRole('heading', { level: 1, name: 'Overview' }),
     ).toBeVisible();
 
     await page.getByRole('button', { name: 'Switch language' }).click();
@@ -273,40 +212,21 @@ test.describe('Upright Electron app', () => {
 
     await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN');
     await expect(
-      page.getByRole('heading', { level: 1, name: '坐姿监测' }),
+      page.getByRole('heading', { level: 1, name: '概览' }),
     ).toBeVisible();
     await expect(page.getByRole('button', { name: '开始监测' })).toBeVisible();
+
+    await page.getByRole('link', { exact: true, name: '提醒' }).click();
     await expect(
-      page.getByRole('main').getByText('实时姿态指标'),
+      page.getByRole('heading', { level: 1, name: '提醒' }),
     ).toBeVisible();
+    await expect(page.getByText('屏幕边缘柔光')).toBeVisible();
 
-    await page.getByRole('link', { exact: true, name: '会话记录' }).click();
+    await page.getByRole('link', { exact: true, name: '隐私' }).click();
     await expect(
-      page.getByRole('heading', { level: 1, name: '会话记录' }),
+      page.getByRole('heading', { level: 1, name: '隐私' }),
     ).toBeVisible();
-    await expect(page.getByText('暂无会话记录')).toBeVisible();
-    await expect(page.getByText('坐姿评分', { exact: true })).toBeVisible();
-
-    await page.getByRole('link', { exact: true, name: '设置' }).click();
-    await expect(
-      page.getByRole('heading', { level: 1, name: '设置' }),
-    ).toBeVisible();
-    await expect(page.getByLabel('显示名称')).toBeVisible();
-
-    await page.getByLabel('显示名称').fill('   ');
-    await page.getByLabel('显示名称').blur();
-    await expect(page.getByText('请输入显示名称')).toBeVisible();
-
-    await page.getByLabel('宽限时间（秒）').fill('99');
-    await page.getByLabel('宽限时间（秒）').blur();
-    await expect(
-      page.getByText('宽限时间必须是 1 到 60 之间的整数（秒）'),
-    ).toBeVisible();
-
-    await page.getByLabel('宽限时间（秒）').fill('8');
-    await page.getByLabel('显示名称').fill('小陈');
-    await page.getByRole('button', { name: '保存设置' }).click();
-    await expect(page.getByText('设置已保存。')).toBeVisible();
+    await expect(page.getByText('100% 本地离线处理')).toBeVisible();
 
     await electronApp.close();
 
@@ -319,19 +239,8 @@ test.describe('Upright Electron app', () => {
       'zh-CN',
     );
     await expect(
-      restartedPage.getByRole('heading', { level: 1, name: '坐姿监测' }),
+      restartedPage.getByRole('heading', { level: 1, name: '概览' }),
     ).toBeVisible();
-    await expect(
-      restartedPage.getByRole('button', { name: '开始监测' }),
-    ).toBeVisible();
-
-    await restartedPage
-      .getByRole('link', { exact: true, name: '设置' })
-      .click();
-    await expect(restartedPage.getByLabel('显示名称')).toHaveValue('小陈');
-    await expect(
-      restartedPage.getByRole('combobox', { name: '语言' }),
-    ).toContainText('简体中文');
 
     await restartedPage.getByRole('button', { name: '切换语言' }).click();
     await expect(restartedPage.getByRole('menu')).toBeVisible();
@@ -339,26 +248,20 @@ test.describe('Upright Electron app', () => {
     await expect(restartedPage.getByRole('menu')).toBeHidden();
     await expect(restartedPage.locator('html')).toHaveAttribute('lang', 'en');
     await expect(
-      restartedPage.getByRole('heading', { level: 1, name: 'Settings' }),
+      restartedPage.getByRole('heading', { level: 1, name: 'Overview' }),
     ).toBeVisible();
   });
 
-  test('switches theme in settings and persists it across app restarts', async ({
+  test('switches theme in sidebar and persists it across app restarts', async ({
     electronApp,
     launchElectron,
     page,
     userDataDir,
   }) => {
-    await page.getByRole('link', { exact: true, name: 'Settings' }).click();
-
-    await page.getByRole('combobox', { name: 'Theme' }).click();
-    await page.getByRole('option', { name: 'Dark' }).click();
-    await page.getByRole('button', { name: 'Save settings' }).click();
-
-    await expect(page.getByText('Settings saved.')).toBeVisible();
-    await expect(page.locator('html')).toHaveClass(/\bdark\b/);
-
-    await page.getByRole('link', { exact: true, name: 'Monitor' }).click();
+    await page.getByRole('button', { name: 'Toggle theme' }).click();
+    await expect(page.getByRole('menu')).toBeVisible();
+    await page.getByRole('menuitemradio', { name: 'Dark' }).click();
+    await expect(page.getByRole('menu')).toBeHidden();
     await expect(page.locator('html')).toHaveClass(/\bdark\b/);
 
     await electronApp.close();
@@ -366,18 +269,12 @@ test.describe('Upright Electron app', () => {
     const darkApp = await launchElectron(userDataDir);
     const darkPage = await darkApp.firstWindow();
     await darkPage.waitForLoadState('domcontentloaded');
-
     await expect(darkPage.locator('html')).toHaveClass(/\bdark\b/);
-    await darkPage.getByRole('link', { exact: true, name: 'Settings' }).click();
-    await expect(
-      darkPage.getByRole('combobox', { name: 'Theme' }),
-    ).toContainText('Dark');
 
-    await darkPage.getByRole('combobox', { name: 'Theme' }).click();
-    await darkPage.getByRole('option', { name: 'Light' }).click();
-    await darkPage.getByRole('button', { name: 'Save settings' }).click();
-
-    await expect(darkPage.getByText('Settings saved.')).toBeVisible();
+    await darkPage.getByRole('button', { name: 'Toggle theme' }).click();
+    await expect(darkPage.getByRole('menu')).toBeVisible();
+    await darkPage.getByRole('menuitemradio', { name: 'Light' }).click();
+    await expect(darkPage.getByRole('menu')).toBeHidden();
     await expect(darkPage.locator('html')).toHaveClass(/\blight\b/);
     await expect(darkPage.locator('html')).not.toHaveClass(/\bdark\b/);
 
@@ -386,18 +283,11 @@ test.describe('Upright Electron app', () => {
     const lightApp = await launchElectron(userDataDir);
     const lightPage = await lightApp.firstWindow();
     await lightPage.waitForLoadState('domcontentloaded');
-
     await expect(lightPage.locator('html')).toHaveClass(/\blight\b/);
     await expect(lightPage.locator('html')).not.toHaveClass(/\bdark\b/);
-    await lightPage
-      .getByRole('link', { exact: true, name: 'Settings' })
-      .click();
-    await expect(
-      lightPage.getByRole('combobox', { name: 'Theme' }),
-    ).toContainText('Light');
   });
 
-  test('serves offline MediaPipe assets locally and starts posture monitoring with fake camera without external network calls', async ({
+  test('serves offline MediaPipe assets locally and starts privacy-first monitoring with fake camera without external network calls', async ({
     launchElectron,
     userDataDir,
   }) => {
@@ -413,7 +303,7 @@ test.describe('Upright Electron app', () => {
 
     await page.waitForLoadState('domcontentloaded');
     await expect(
-      page.getByRole('heading', { level: 1, name: 'Monitor' }),
+      page.getByRole('heading', { level: 1, name: 'Overview' }),
     ).toBeVisible();
 
     const assetChecks = await page.evaluate(async (assets) => {
@@ -464,33 +354,18 @@ test.describe('Upright Electron app', () => {
     const main = page.getByRole('main');
     await main.getByRole('button', { name: 'Start monitoring' }).click();
 
-    await expect(
-      main.getByRole('button', { name: 'Calibrate (3s)' }),
-    ).toBeVisible({ timeout: 20_000 });
-    await expect(main.getByRole('button', { name: 'Stop' })).toBeVisible();
+    await expect(main.getByRole('button', { name: 'Stop' })).toBeVisible({
+      timeout: 20_000,
+    });
     await expect(
       main.getByText('Ready to calibrate', { exact: true }),
     ).toBeVisible();
-    await expect(main.getByText(/^Local (?:GPU|CPU)$/u)).toBeVisible();
-    await expect(page.getByLabel('Live posture camera preview')).toBeVisible();
-
-    await main.getByRole('button', { name: 'Hide preview' }).click();
-    await expect(main.getByText('Preview hidden')).toBeVisible();
-    await expect(
-      main.getByText(
-        'Posture detection continues privately in the background.',
-      ),
-    ).toBeVisible();
-
-    await main.getByRole('button', { name: 'Show preview' }).first().click();
-    await expect(main.getByText('Preview hidden')).toBeHidden();
-    await expect(page.getByLabel('Live posture camera preview')).toBeVisible();
+    await expect(page.locator('video')).toHaveCount(0);
 
     await main.getByRole('button', { name: 'Stop' }).click();
     await expect(
       main.getByRole('button', { name: 'Start monitoring' }),
     ).toBeVisible();
-    await expect(main.getByText('Camera is off')).toBeVisible();
     await expect(page.locator('video')).toHaveCount(0);
 
     const externalResources = await page.evaluate(() =>

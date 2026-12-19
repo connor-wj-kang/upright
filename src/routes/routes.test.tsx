@@ -12,6 +12,7 @@ import {
   type PostureSnapshot,
 } from '@/lib/posture/types';
 import { routeTree } from '@/routeTree.gen';
+import { defaultPostureHistory, type TrayStatePayload } from '@/shared/history';
 import { type AppSettings, defaultSettings } from '@/shared/settings';
 import { syncParaglideLocale, useAppStore } from '@/stores/use-app-store';
 import { usePostureStore } from '@/stores/use-posture-store';
@@ -36,6 +37,8 @@ const createSnapshot = (
   calibrationProgress: 0,
   deviations: null,
   errorMessage: null,
+  estimatedCervicalLeanDeg: null,
+  estimatedScreenDistanceCm: null,
   graceElapsedMs: 0,
   gracePeriodMs: DEFAULT_POSTURE_CONFIG.gracePeriodMs,
   graceRemainingMs: DEFAULT_POSTURE_CONFIG.gracePeriodMs,
@@ -53,23 +56,48 @@ const renderAtRoute = async (initialPath: string) => {
     history: createMemoryHistory({ initialEntries: [initialPath] }),
     routeTree,
   });
-  render(<RouterProvider router={router} />);
+  const renderResult = render(<RouterProvider router={router} />);
   await router.load();
-  return router;
+  return { router, unmount: renderResult.unmount };
 };
 
-describe('App routes & sidebar navigation', () => {
+describe('App routes, floating sidebar shell, and standalone utility windows', () => {
+  const bindTrayActionsMock = vi.fn(() => () => undefined);
+  const clearHistoryMock = vi.fn(async () => defaultPostureHistory);
+  const loadHistoryMock = vi.fn(async () => defaultPostureHistory);
+  const logBreakMock = vi.fn(async () => ({
+    breaks: [{ completedCount: 1, dateKey: '2026-12-19', goalCount: 7 }],
+    buckets: [],
+  }));
+  const pauseForMinutesMock = vi.fn(async () => undefined);
+  const previewReminderMock = vi.fn();
+  const refreshCamerasMock = vi.fn(async () => []);
+  const resumeFromPauseMock = vi.fn(async () => undefined);
   const saveSettingsMock = vi.fn(
     async (next: AppSettings): Promise<AppSettings> => next,
   );
-  const refreshCamerasMock = vi.fn(async () => []);
+  const startCalibrationMock = vi.fn();
+  const startMonitoringMock = vi.fn(async () => undefined);
+  const stopMonitoringMock = vi.fn(async () => undefined);
   const syncFromAppSettingsMock = vi.fn();
 
   beforeEach(() => {
-    saveSettingsMock.mockClear();
+    bindTrayActionsMock.mockClear();
+    clearHistoryMock.mockClear();
+    loadHistoryMock.mockClear();
+    logBreakMock.mockClear();
+    pauseForMinutesMock.mockClear();
+    previewReminderMock.mockClear();
     refreshCamerasMock.mockClear();
+    resumeFromPauseMock.mockClear();
+    saveSettingsMock.mockClear();
+    startCalibrationMock.mockClear();
+    startMonitoringMock.mockClear();
+    stopMonitoringMock.mockClear();
     syncFromAppSettingsMock.mockClear();
+    delete window.electronAPI;
     syncParaglideLocale('en');
+
     useAppStore.setState({
       loadSettings: async () => useAppStore.getState().settings,
       saveSettings: async (next) => {
@@ -80,15 +108,27 @@ describe('App routes & sidebar navigation', () => {
       settings: defaultSettings,
       settingsLoaded: true,
     });
+
     usePostureStore.setState({
       activeDelegate: null,
       activityLog: [],
       availableCameras: [{ deviceId: 'cam-usb', label: 'USB Desk Camera' }],
+      bindTrayActions: bindTrayActionsMock,
+      cameraPermission: 'granted',
       cameraStream: null,
+      clearHistory: clearHistoryMock,
+      history: defaultPostureHistory,
       lastError: null,
+      loadHistory: loadHistoryMock,
+      logBreak: logBreakMock,
       overlayVisible: true,
-      previewVisible: true,
+      pausedUntilMs: null,
+      pauseForMinutes: pauseForMinutesMock,
+      previewReminder: previewReminderMock,
+      previewVisible: false,
       refreshCameras: refreshCamerasMock,
+      reminderGlowActive: false,
+      resumeFromPause: resumeFromPauseMock,
       selectedCameraId: '',
       sessionStats: {
         badDurationMs: 0,
@@ -102,15 +142,18 @@ describe('App routes & sidebar navigation', () => {
         warningDurationMs: 0,
       },
       snapshot: createSnapshot(),
+      startCalibration: startCalibrationMock,
+      startMonitoring: startMonitoringMock,
+      stopMonitoring: stopMonitoringMock,
       syncFromAppSettings: syncFromAppSettingsMock,
     });
   });
 
-  it('navigates across Monitor, Session Log, and Settings while preserving sidebar live status', async () => {
+  it('navigates across Overview, Calibration, Reminders, and Privacy while preserving live status and tray popover', async () => {
     const user = userEvent.setup();
     usePostureStore.setState({
       snapshot: createSnapshot({
-        graceRemainingMs: 6000,
+        estimatedCervicalLeanDeg: 18,
         state: 'warning',
       }),
     });
@@ -118,133 +161,167 @@ describe('App routes & sidebar navigation', () => {
     await renderAtRoute('/');
 
     expect(
-      await screen.findByRole('heading', { name: 'Monitor' }),
+      await screen.findByRole('heading', { level: 1, name: 'Overview' }),
     ).toBeVisible();
-    expect(screen.getByText('Alert in 6s')).toBeVisible();
+    expect(screen.getByText('Leaning · 18°')).toBeVisible();
+    expect(loadHistoryMock).toHaveBeenCalledTimes(1);
+    expect(bindTrayActionsMock).toHaveBeenCalledTimes(1);
+    expect(document.querySelector('video')).toBeNull();
 
-    await user.click(screen.getByRole('link', { name: 'Session Log' }));
+    await user.click(screen.getByRole('link', { name: 'Calibration' }));
     expect(
-      await screen.findByRole('heading', { name: 'Session Log' }),
+      await screen.findByRole('heading', { level: 1, name: 'Calibration' }),
     ).toBeVisible();
-    expect(screen.getByText('No session activity yet')).toBeVisible();
-    expect(screen.getByText('Alert in 6s')).toBeVisible();
+    expect(screen.getByText('Baseline & Sensitivity')).toBeVisible();
 
-    await user.click(screen.getByRole('link', { name: 'Settings' }));
+    await user.click(screen.getByRole('link', { name: 'Reminders' }));
     expect(
-      await screen.findByRole('heading', { name: 'Settings' }),
+      await screen.findByRole('heading', { level: 1, name: 'Reminders' }),
     ).toBeVisible();
-    expect(screen.getByText('Local-first mode')).toBeVisible();
-    expect(screen.getByText('Alert in 6s')).toBeVisible();
+    expect(screen.getByText('Ambient Edge Glow')).toBeVisible();
+
+    await user.click(screen.getByRole('link', { name: 'Privacy' }));
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Privacy' }),
+    ).toBeVisible();
+    expect(screen.getByText('100% On-Device Processing')).toBeVisible();
+    expect(screen.getByText('Local Only')).toBeVisible();
   });
 
-  it('renders Session Log KPIs and timeline events and clears the log on click', async () => {
+  it('opens Show All Data Sheet and logs breaks on Overview', async () => {
     const user = userEvent.setup();
-    usePostureStore.setState({
-      activityLog: [
-        {
-          durationMs: 18_000,
-          id: 'evt-3',
-          kind: 'posture-recovered',
-          timestampMs: 1_700_000_060_000,
-        },
-        {
-          id: 'evt-2',
-          isReminder: false,
-          kind: 'bad-posture',
-          reasons: ['slouch', 'head-tilt'],
-          timestampMs: 1_700_000_042_000,
-        },
-        {
-          id: 'evt-1',
-          kind: 'calibration-complete',
-          timestampMs: 1_700_000_000_000,
-        },
-      ],
-      sessionStats: {
-        badDurationMs: 18_000,
-        badEpisodeCount: 1,
-        currentGoodStreakMs: 120_000,
-        goodDurationMs: 180_000,
-        idleDurationMs: 15_000,
-        longestGoodStreakMs: 120_000,
-        postureScorePercent: 91,
-        startedAtMs: 1_700_000_000_000,
-        warningDurationMs: 0,
-      },
-    });
-
-    await renderAtRoute('/activity');
-
-    expect(await screen.findByText('91%')).toBeVisible();
-    expect(screen.getByText('3m 0s')).toBeVisible();
-    expect(screen.getByText('2m 0s')).toBeVisible();
-    expect(screen.getByText('15s')).toBeVisible();
-    expect(screen.getByText('Baseline calibrated')).toBeVisible();
-    expect(screen.getByText('Bad posture alert')).toBeVisible();
-    expect(screen.getByText('Slouching')).toBeVisible();
-    expect(screen.getByText('Head tilt')).toBeVisible();
-    expect(screen.getByText('Returned to upright posture')).toBeVisible();
-    expect(screen.getByText('18s')).toBeVisible();
-
-    await user.click(screen.getByRole('tab', { name: 'Calibrations' }));
-    expect(screen.getByText('Baseline calibrated')).toBeVisible();
-    expect(screen.queryByText('Bad posture alert')).not.toBeInTheDocument();
-
-    await user.click(screen.getByRole('tab', { name: 'All' }));
-    expect(screen.getByText('Bad posture alert')).toBeVisible();
-
-    await user.click(screen.getByRole('button', { name: 'Clear log' }));
-    expect(await screen.findByText('No session activity yet')).toBeVisible();
-  });
-
-  it('validates and saves posture and general settings on the Settings route', async () => {
-    const user = userEvent.setup();
-    await renderAtRoute('/settings');
-
-    const graceInput = await screen.findByLabelText('Grace period (seconds)');
-    const cooldownInput = screen.getByLabelText('Reminder cooldown (seconds)');
-    const displayNameInput = screen.getByLabelText('Display name');
-    const notificationsSwitch = screen.getByRole('switch', {
-      name: 'Desktop notifications',
-    });
-
-    await user.clear(graceInput);
-    await user.type(graceInput, '90');
-    await user.tab();
+    await renderAtRoute('/');
 
     expect(
-      await screen.findByText(
-        'Grace period must be an integer between 1 and 60 seconds',
-      ),
+      await screen.findByRole('heading', { level: 1, name: 'Overview' }),
     ).toBeVisible();
 
-    await user.clear(graceInput);
-    await user.type(graceInput, '12');
-    await user.clear(cooldownInput);
-    await user.type(cooldownInput, '0');
-    await user.clear(displayNameInput);
-    await user.type(displayNameInput, 'Taylor');
-    await user.click(notificationsSwitch);
+    await user.click(screen.getByRole('button', { name: '+ Log Break' }));
+    expect(logBreakMock).toHaveBeenCalledTimes(1);
 
-    await user.click(screen.getByRole('button', { name: 'Save settings' }));
+    await user.click(
+      screen.getAllByRole('button', { name: 'Show All Data' })[0]!,
+    );
+    expect(
+      await screen.findByRole('heading', { name: 'All Posture Data' }),
+    ).toBeVisible();
+    expect(screen.getByRole('tab', { name: 'Hourly Samples' })).toBeVisible();
+    expect(screen.getByRole('tab', { name: 'Session Events' })).toBeVisible();
+  });
 
+  it('updates sensitivity on Calibration and persists reminder settings on Reminders', async () => {
+    const user = userEvent.setup();
+    await renderAtRoute('/calibration');
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Calibration' }),
+    ).toBeVisible();
+
+    await user.click(screen.getByRole('button', { name: 'Strict' }));
     await waitFor(() => {
-      expect(saveSettingsMock).toHaveBeenCalledTimes(1);
+      expect(saveSettingsMock).toHaveBeenCalledWith(
+        expect.objectContaining({ postureSensitivity: 'strict' }),
+      );
     });
-    expect(saveSettingsMock).toHaveBeenCalledWith(
-      expect.objectContaining({
-        displayName: 'Taylor',
-        gracePeriodSeconds: 12,
-        notificationsEnabled: false,
-        reminderCooldownSeconds: 0,
-      }),
-    );
-    expect(await screen.findByText('Settings saved.')).toBeVisible();
-    expect(syncFromAppSettingsMock).toHaveBeenCalledWith(
-      expect.objectContaining({
-        gracePeriodSeconds: 12,
-        reminderCooldownSeconds: 0,
-      }),
-    );
+
+    await user.click(screen.getByRole('link', { name: 'Reminders' }));
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Reminders' }),
+    ).toBeVisible();
+
+    await user.click(screen.getByText('Gentle Chime'));
+    await waitFor(() => {
+      expect(saveSettingsMock).toHaveBeenCalledWith(
+        expect.objectContaining({ reminderDelivery: 'chime' }),
+      );
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Preview Reminder' }));
+    expect(previewReminderMock).toHaveBeenCalledWith('chime');
+
+    await user.click(screen.getByRole('button', { name: '30s' }));
+    await waitFor(() => {
+      expect(saveSettingsMock).toHaveBeenCalledWith(
+        expect.objectContaining({ gracePeriodSeconds: 30 }),
+      );
+    });
+
+    await user.click(screen.getByRole('button', { name: '5m' }));
+    await waitFor(() => {
+      expect(saveSettingsMock).toHaveBeenCalledWith(
+        expect.objectContaining({ reminderCooldownSeconds: 300 }),
+      );
+    });
+  });
+
+  it('manages camera permission request and local data actions on Privacy', async () => {
+    const user = userEvent.setup();
+    const requestCameraPermission = vi.fn(async () => true);
+    window.electronAPI = {
+      requestCameraPermission,
+    } as unknown as NonNullable<Window['electronAPI']>;
+
+    usePostureStore.setState({
+      cameraPermission: 'not-determined',
+    });
+
+    await renderAtRoute('/privacy');
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Privacy' }),
+    ).toBeVisible();
+    expect(screen.getByText('Permission Needed')).toBeVisible();
+
+    await user.click(screen.getByRole('button', { name: 'Request Access' }));
+    await waitFor(() => {
+      expect(requestCameraPermission).toHaveBeenCalledTimes(1);
+    });
+    expect(await screen.findByText('Camera Allowed')).toBeVisible();
+
+    await user.click(screen.getByRole('button', { name: 'Clear Local Data' }));
+    await waitFor(() => {
+      expect(clearHistoryMock).toHaveBeenCalledTimes(1);
+    });
+    expect(
+      await screen.findByText('Local posture summaries cleared.'),
+    ).toBeVisible();
+  });
+
+  it('renders standalone /tray and /edge-glow routes without sidebar chrome', async () => {
+    const user = userEvent.setup();
+    const dispatchTrayAction = vi.fn(async () => true);
+    const openMainRoute = vi.fn(async () => true);
+    const trayPayload: TrayStatePayload = {
+      goalPercent: 72,
+      leanDeg: 13,
+      pausedUntilMs: null,
+      state: 'good',
+      uprightDurationMs: 12_960_000,
+    };
+
+    window.electronAPI = {
+      dispatchTrayAction,
+      getTrayState: vi.fn(async () => trayPayload),
+      onTrayStateChange: vi.fn(() => () => undefined),
+      openMainRoute,
+    } as unknown as NonNullable<Window['electronAPI']>;
+
+    const { unmount } = await renderAtRoute('/tray');
+
+    expect(await screen.findByText('Posture Looks Good')).toBeVisible();
+    expect(screen.queryByRole('link', { name: 'Overview' })).toBeNull();
+    expect(bindTrayActionsMock).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: 'Pause 30 min' }));
+    expect(dispatchTrayAction).toHaveBeenCalledWith('pause-30');
+
+    await user.click(screen.getByRole('button', { name: 'Open Settings…' }));
+    expect(openMainRoute).toHaveBeenCalledWith({ route: '/reminders' });
+
+    unmount();
+
+    await renderAtRoute('/edge-glow');
+    expect(screen.queryByRole('link', { name: 'Overview' })).toBeNull();
+    expect(document.querySelector('[data-active="true"]')).not.toBeNull();
   });
 });

@@ -41,21 +41,3 @@ export const getPostureStatusDotClass = (state: PostureState): string => {
       return 'bg-muted-foreground/50';
   }
 };
-
-export const getPostureBadgeClass = (state: PostureState): string => {
-  switch (state) {
-    case 'bad':
-    case 'error':
-      return 'border-destructive/30 bg-destructive/10 text-destructive';
-    case 'calibrating':
-    case 'warning':
-      return 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-400';
-    case 'good':
-      return 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400';
-    case 'idle':
-    case 'initializing':
-    case 'stopped':
-    case 'uncalibrated':
-      return 'border-border bg-secondary text-secondary-foreground';
-  }
-};

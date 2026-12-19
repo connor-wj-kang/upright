@@ -1,85 +1,129 @@
-import { useAuthActions } from '@convex-dev/auth/react';
 import { api } from '@convex/_generated/api';
-import { Authenticated, useQuery } from 'convex/react';
-import { LogOutIcon, UserIcon } from 'lucide-react';
+import {
+  Authenticated,
+  AuthLoading,
+  Unauthenticated,
+  useQuery,
+} from 'convex/react';
+import { UserIcon } from 'lucide-react';
 import { useState } from 'react';
 
+import AccountSheet from '@/components/account-sheet';
 import { Button } from '@/components/ui/button';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
 import { useLocale } from '@/hooks/use-locale';
 import { isConvexConfigured } from '@/lib/convex';
 import { m } from '@/paraglide/messages';
+import { useAppStore } from '@/stores/use-app-store';
 
-const SignedInAccountMenu = () => {
-  const { t } = useLocale();
-  const user = useQuery(api.users.current);
-  const { signOut } = useAuthActions();
-  const [signingOut, setSigningOut] = useState(false);
-
-  const label = user?.username
-    ? `@${user.username}`
-    : t(m.account_fallback_label);
-
-  const handleSignOut = async () => {
-    setSigningOut(true);
-    try {
-      await signOut();
-    } catch (cause) {
-      console.error('Failed to sign out:', cause);
-    } finally {
-      setSigningOut(false);
-    }
-  };
-
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        render={
-          <Button disabled={signingOut} size="sm" variant="outline">
-            <UserIcon data-icon="inline-start" />
-            <span className="max-w-28 truncate">{label}</span>
-          </Button>
-        }
-      />
-      <DropdownMenuContent align="start" side="top">
-        <DropdownMenuGroup>
-          <DropdownMenuLabel>
-            {user?.username
-              ? t(m.account_signed_in_as, { username: user.username })
-              : t(m.account_signed_in)}
-          </DropdownMenuLabel>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem
-            disabled={signingOut}
-            onClick={() => void handleSignOut()}
-            variant="destructive"
-          >
-            <LogOutIcon />
-            {signingOut ? t(m.account_signing_out) : t(m.account_sign_out)}
-          </DropdownMenuItem>
-        </DropdownMenuGroup>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
+type AccountMenuProps = {
+  compact?: boolean;
 };
 
-const AccountMenu = () => {
-  if (!isConvexConfigured) {
-    return null;
+type AccountTriggerButtonProps = {
+  compact: boolean;
+  label: string;
+  onOpen: () => void;
+};
+
+const AccountTriggerButton = ({
+  compact,
+  label,
+  onOpen,
+}: AccountTriggerButtonProps) => {
+  const { t } = useLocale();
+
+  if (compact) {
+    return (
+      <Button
+        onClick={onOpen}
+        size="icon-sm"
+        title={t(m.account_menu_trigger_label)}
+        type="button"
+        variant="outline"
+      >
+        <UserIcon />
+        <span className="sr-only">
+          {label} ({t(m.account_menu_trigger_label)})
+        </span>
+      </Button>
+    );
   }
 
   return (
-    <Authenticated>
-      <SignedInAccountMenu />
-    </Authenticated>
+    <Button
+      className="max-w-full justify-start"
+      onClick={onOpen}
+      size="sm"
+      title={t(m.account_menu_trigger_label)}
+      type="button"
+      variant="outline"
+    >
+      <UserIcon className="shrink-0" data-icon="inline-start" />
+      <span className="max-w-24 truncate">{label}</span>
+      <span className="sr-only"> ({t(m.account_menu_trigger_label)})</span>
+    </Button>
+  );
+};
+
+const AuthenticatedAccountTrigger = ({
+  compact,
+  fallbackLabel,
+  onOpen,
+}: {
+  compact: boolean;
+  fallbackLabel: string;
+  onOpen: () => void;
+}) => {
+  const user = useQuery(api.users.current);
+  const label = user?.username ? `@${user.username}` : fallbackLabel;
+  return (
+    <AccountTriggerButton compact={compact} label={label} onOpen={onOpen} />
+  );
+};
+
+const AccountMenu = ({ compact = false }: AccountMenuProps) => {
+  const { t } = useLocale();
+  const displayName = useAppStore((state) => state.settings.displayName);
+  const [open, setOpen] = useState(false);
+
+  const fallbackLabel =
+    displayName.trim().length > 0 ? displayName : t(m.account_fallback_label);
+
+  return (
+    <>
+      {isConvexConfigured ? (
+        <>
+          <Authenticated>
+            <AuthenticatedAccountTrigger
+              compact={compact}
+              fallbackLabel={fallbackLabel}
+              onOpen={() => setOpen(true)}
+            />
+          </Authenticated>
+          <Unauthenticated>
+            <AccountTriggerButton
+              compact={compact}
+              label={fallbackLabel}
+              onOpen={() => setOpen(true)}
+            />
+          </Unauthenticated>
+          <AuthLoading>
+            <AccountTriggerButton
+              compact={compact}
+              label={fallbackLabel}
+              onOpen={() => setOpen(true)}
+            />
+          </AuthLoading>
+        </>
+      ) : (
+        <AccountTriggerButton
+          compact={compact}
+          label={fallbackLabel}
+          onOpen={() => setOpen(true)}
+        />
+      )}
+      <AccountSheet onOpenChange={setOpen} open={open} />
+    </>
   );
 };
 
