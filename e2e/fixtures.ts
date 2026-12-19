@@ -36,6 +36,10 @@ const BLOCKING_A11Y_IMPACTS = new Set(['critical', 'serious']);
 
 const BLOCKED_ENV_KEYS = new Set(['ELECTRON_RUN_AS_NODE', 'NODE_OPTIONS']);
 const BLOCKED_ENV_PREFIXES = ['CONVEX_', 'VITE_'];
+// WHY: TensorFlow Lite writes this informational CPU delegate message to C++ stderr, which MediaPipe's Emscripten runtime forwards to console.error.
+const BENIGN_MEDIAPIPE_CONSOLE_ERRORS = new Set([
+  'INFO: Created TensorFlow Lite XNNPACK delegate for CPU.',
+]);
 const LOCAL_ENV_FILE_NAMES = [
   '.env',
   '.env.local',
@@ -143,7 +147,18 @@ const getElectronArgs = (
     process.getuid() === 0;
 
   if (process.platform === 'linux' && (process.env.CI || isLinuxRoot)) {
-    args.push('--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage');
+    args.push('--no-sandbox', '--disable-dev-shm-usage');
+    if (options?.useFakeMedia) {
+      // WHY: @mediapipe/tasks-vision uploads video frames via WebGL even on the CPU delegate, so Linux CI needs SwiftShader instead of --disable-gpu.
+      args.push(
+        '--use-gl=angle',
+        '--use-angle=swiftshader',
+        '--enable-unsafe-swiftshader',
+        '--ignore-gpu-blocklist',
+      );
+    } else {
+      args.push('--disable-gpu');
+    }
   }
 
   if (options?.useFakeMedia) {
@@ -210,7 +225,10 @@ export const test = base.extend<ElectronFixtures>({
         runtimeErrors.push(`pageerror: ${error.stack ?? error.message}`);
       });
       window.on('console', (message) => {
-        if (message.type() === 'error') {
+        if (
+          message.type() === 'error' &&
+          !BENIGN_MEDIAPIPE_CONSOLE_ERRORS.has(message.text().trim())
+        ) {
           runtimeErrors.push(`console.error: ${message.text()}`);
         }
       });

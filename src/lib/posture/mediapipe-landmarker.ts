@@ -27,6 +27,7 @@ export type MediaPipeLandmarker = {
 
 export type MediaPipeLandmarkerOptions = {
   baseUrl?: string;
+  detectWebGLSupport?: () => WebGLSupportLevel;
   loader?: MediaPipeVisionLoader;
   minPoseDetectionConfidence?: number;
   minPosePresenceConfidence?: number;
@@ -51,8 +52,62 @@ export type PoseLandmarkerInstance = {
 
 export type PostureDelegate = 'CPU' | 'GPU';
 
+type WebGLContextLike = {
+  getExtension?: (name: string) => null | { loseContext?: () => void };
+};
+
+type WebGLSupportLevel = 'none' | 'webgl1' | 'webgl2';
+
 const DEFAULT_CONFIDENCE = 0.5;
 const MEDIAPIPE_TELEMETRY_ORIGIN = 'https://odml.pa.googleapis.com';
+
+const createProbeCanvas = (): HTMLCanvasElement | null | OffscreenCanvas => {
+  if (typeof OffscreenCanvas === 'function') {
+    return new OffscreenCanvas(1, 1);
+  }
+  if (
+    typeof document !== 'undefined' &&
+    typeof document.createElement === 'function'
+  ) {
+    return document.createElement('canvas');
+  }
+  return null;
+};
+
+const tryCreateWebGLContext = (
+  canvas: HTMLCanvasElement | OffscreenCanvas,
+  contextId: 'webgl2' | 'webgl',
+): boolean => {
+  try {
+    const context = canvas.getContext(contextId) as null | WebGLContextLike;
+    if (context === null) {
+      return false;
+    }
+    context.getExtension?.('WEBGL_lose_context')?.loseContext?.();
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/* WHY: @mediapipe/tasks-vision PoseLandmarker requires WebGL2 for the GPU
+ * delegate and still requires at least WebGL1 to upload video frames on CPU.
+ * Probing first avoids noisy kGpuService errors on WebGL1-only systems and
+ * fails fast before opening the camera when WebGL is completely unavailable. */
+const defaultDetectWebGLSupport = (): WebGLSupportLevel => {
+  const webgl2Canvas = createProbeCanvas();
+  if (webgl2Canvas === null) {
+    return 'webgl2';
+  }
+  if (tryCreateWebGLContext(webgl2Canvas, 'webgl2')) {
+    return 'webgl2';
+  }
+  const webgl1Canvas = createProbeCanvas();
+  if (webgl1Canvas !== null && tryCreateWebGLContext(webgl1Canvas, 'webgl')) {
+    return 'webgl1';
+  }
+  return 'none';
+};
 
 let installedTelemetryFetch: null | typeof fetch = null;
 
@@ -134,6 +189,9 @@ const normalizeBaseUrl = (baseUrl: string): string =>
 export const createMediaPipeLandmarker = (
   options?: MediaPipeLandmarkerOptions,
 ): MediaPipeLandmarker => {
+  const detectWebGLSupport =
+    options?.detectWebGLSupport ??
+    (options?.loader ? () => 'webgl2' : defaultDetectWebGLSupport);
   const loader = options?.loader ?? defaultVisionLoader;
   const minPoseDetectionConfidence =
     options?.minPoseDetectionConfidence ?? DEFAULT_CONFIDENCE;
@@ -202,6 +260,14 @@ export const createMediaPipeLandmarker = (
     instance = null;
     activeDelegate = null;
 
+    const webglSupport = detectWebGLSupport();
+    if (webglSupport === 'none') {
+      throw createCodedError(
+        POSTURE_ERROR_CODES.landmarkerInitFailed,
+        'WebGL context is unavailable for MediaPipe PoseLandmarker.',
+      );
+    }
+
     const { modelAssetPath, wasmPath } = getAssetPaths();
     let fileset: unknown;
     try {
@@ -219,26 +285,28 @@ export const createMediaPipeLandmarker = (
     }
     wasmFileset = fileset;
 
-    let gpuError: unknown;
-    try {
-      const gpuInstance = await loader.createPoseLandmarker(
-        fileset,
-        buildLandmarkerOptions('GPU', modelAssetPath),
-      );
-      if (disposed) {
-        safeCloseInstance(gpuInstance);
-        throw new Error(
-          'MediaPipe PoseLandmarker was closed during initialization.',
+    let gpuError: unknown = 'WebGL 2 unavailable';
+    if (webglSupport === 'webgl2') {
+      try {
+        const gpuInstance = await loader.createPoseLandmarker(
+          fileset,
+          buildLandmarkerOptions('GPU', modelAssetPath),
         );
+        if (disposed) {
+          safeCloseInstance(gpuInstance);
+          throw new Error(
+            'MediaPipe PoseLandmarker was closed during initialization.',
+          );
+        }
+        instance = gpuInstance;
+        activeDelegate = 'GPU';
+        return 'GPU';
+      } catch (error) {
+        if (disposed) {
+          throw error;
+        }
+        gpuError = error;
       }
-      instance = gpuInstance;
-      activeDelegate = 'GPU';
-      return 'GPU';
-    } catch (error) {
-      if (disposed) {
-        throw error;
-      }
-      gpuError = error;
     }
 
     try {

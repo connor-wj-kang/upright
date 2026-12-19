@@ -234,6 +234,78 @@ describe('createMediaPipeLandmarker', () => {
     expect(landmarker.getActiveDelegate()).toBeNull();
   });
 
+  it('skips GPU init when only WebGL 1 is available and fails fast when WebGL is unavailable', async () => {
+    const cpuInstance = createMockInstance();
+    const createPoseLandmarker = vi
+      .fn<MediaPipeVisionLoader['createPoseLandmarker']>()
+      .mockResolvedValueOnce(cpuInstance);
+    const forVisionTasks = vi.fn(async () => ({ wasm: true }));
+
+    const webgl1Landmarker = createMediaPipeLandmarker({
+      baseUrl: '/mediapipe',
+      detectWebGLSupport: () => 'webgl1',
+      loader: {
+        createPoseLandmarker,
+        forVisionTasks,
+      },
+    });
+
+    expect(await webgl1Landmarker.initialize()).toBe('CPU');
+    expect(webgl1Landmarker.getActiveDelegate()).toBe('CPU');
+    expect(createPoseLandmarker).toHaveBeenCalledTimes(1);
+    expect(createPoseLandmarker.mock.calls[0]?.[1]?.baseOptions?.delegate).toBe(
+      'CPU',
+    );
+
+    const noWebGLForVisionTasks = vi.fn(async () => ({ wasm: true }));
+    const noWebGLCreatePoseLandmarker = vi.fn();
+    const noWebGLLandmarker = createMediaPipeLandmarker({
+      baseUrl: '/mediapipe',
+      detectWebGLSupport: () => 'none',
+      loader: {
+        createPoseLandmarker: noWebGLCreatePoseLandmarker,
+        forVisionTasks: noWebGLForVisionTasks,
+      },
+    });
+
+    await expect(noWebGLLandmarker.initialize()).rejects.toMatchObject({
+      code: POSTURE_ERROR_CODES.landmarkerInitFailed,
+    });
+    expect(noWebGLForVisionTasks).not.toHaveBeenCalled();
+    expect(noWebGLCreatePoseLandmarker).not.toHaveBeenCalled();
+  });
+
+  it('probes OffscreenCanvas WebGL contexts by default when no custom loader is provided', async () => {
+    const previousOffscreenCanvas = globalThis.OffscreenCanvas;
+    const getContext = vi
+      .fn()
+      .mockReturnValueOnce(null)
+      .mockImplementationOnce(() => {
+        throw new Error('WebGL disabled');
+      });
+
+    class MockOffscreenCanvas {
+      getContext = getContext;
+    }
+
+    globalThis.OffscreenCanvas =
+      MockOffscreenCanvas as unknown as typeof OffscreenCanvas;
+
+    try {
+      const landmarker = createMediaPipeLandmarker({
+        baseUrl: '/mediapipe',
+      });
+
+      await expect(landmarker.initialize()).rejects.toMatchObject({
+        code: POSTURE_ERROR_CODES.landmarkerInitFailed,
+      });
+      expect(getContext).toHaveBeenCalledWith('webgl2');
+      expect(getContext).toHaveBeenCalledWith('webgl');
+    } finally {
+      globalThis.OffscreenCanvas = previousOffscreenCanvas;
+    }
+  });
+
   it('blocks MediaPipe ODML telemetry fetches without affecting local or app fetches', async () => {
     const previousFetch = globalThis.fetch;
     const underlyingFetch = vi.fn(
