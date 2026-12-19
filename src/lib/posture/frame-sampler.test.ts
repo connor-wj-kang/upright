@@ -182,8 +182,12 @@ describe('createFrameSampler', () => {
 
     releaseFirstFrame();
     await Promise.resolve();
+    await Promise.resolve();
 
-    await vi.advanceTimersByTimeAsync(DEFAULT_SAMPLE_INTERVAL_MS);
+    await vi.advanceTimersByTimeAsync(DEFAULT_SAMPLE_INTERVAL_MS - 1);
+    expect(onFrame).toHaveBeenCalledTimes(1);
+
+    await vi.advanceTimersByTimeAsync(1);
     await vi.advanceTimersByTimeAsync(DEFAULT_SAMPLE_INTERVAL_MS);
     expect(seenTimestamps).toEqual([1000, 1001, 1002]);
 

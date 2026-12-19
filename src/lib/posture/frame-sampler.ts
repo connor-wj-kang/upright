@@ -113,7 +113,7 @@ export const createFrameSampler = (
   let lastTimestampMs: null | number = null;
   let running = false;
   let startGeneration = 0;
-  let timerId: null | ReturnType<typeof setInterval> = null;
+  let timerId: null | ReturnType<typeof setTimeout> = null;
   let trackedCleanup: Array<() => void> = [];
   let video: HTMLVideoElement | null = null;
 
@@ -128,7 +128,7 @@ export const createFrameSampler = (
     running = false;
     inFlight = false;
     if (timerId !== null) {
-      clearInterval(timerId);
+      clearTimeout(timerId);
       timerId = null;
     }
     detachTrackListeners();
@@ -237,7 +237,15 @@ export const createFrameSampler = (
       });
     }
 
+    const scheduleNextTick = (): void => {
+      if (!running || startGeneration !== myGeneration) {
+        return;
+      }
+      timerId = setTimeout(runTick, intervalMs);
+    };
+
     const runTick = (): void => {
+      timerId = null;
       if (
         !running ||
         inFlight ||
@@ -254,6 +262,7 @@ export const createFrameSampler = (
         video.videoWidth <= 0 ||
         video.videoHeight <= 0
       ) {
+        scheduleNextTick();
         return;
       }
 
@@ -270,12 +279,14 @@ export const createFrameSampler = (
         () => {
           if (startGeneration === myGeneration) {
             inFlight = false;
+            scheduleNextTick();
           }
         },
       );
     };
 
-    timerId = setInterval(runTick, intervalMs);
+    // WHY: Chain setTimeout after each frame settles instead of setInterval so slower inference never starves the UI thread with back-to-back ticks.
+    scheduleNextTick();
     return stream;
   };
 
